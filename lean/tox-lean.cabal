@@ -1,0 +1,49 @@
+cabal-version: 3.0
+name:          tox-lean
+synopsis:      lean-toxcore backend for the tox package
+version:       0.0.1
+stability:     experimental
+license:       GPL-3.0-only
+license-file:  LICENSE
+build-type:    Simple
+author:        iphy
+maintainer:    iphy
+copyright:     Copyright (c) 2026 The TokTok Team
+homepage:      https://toktok.ltd
+category:      Network
+description:
+  A lean-toxcore backend for the tox package, using the engine C interface.
+
+library
+  default-language: Haskell2010
+  hs-source-dirs:   src
+  ghc-options:      -Wall
+  exposed-modules:  Tox.Client.Toxcore.Lean
+  other-modules:    Tox.Client.Toxcore.Lean.FFI
+  -- libtoxengine bundles the Lean runtime and needs libuv and libsodium at link
+  -- time.
+  extra-libraries:
+    toxengine
+    uv
+    sodium
+
+  -- The Lean runtime is written in C++. On Android, the app links the C++
+  -- library itself.
+  if os(darwin)
+    extra-libraries: c++
+  elif !os(android)
+    extra-libraries: stdc++
+
+  build-depends:
+      base            <5
+    , bytestring      <0.13
+    , containers      <0.9
+    , msgpack-binary
+    , msgpack-types
+    , saltine         >=0.2    && <0.3
+    , stm
+    , text            <2.2
+    , time
+    , tox             >=0.0.1  && <0.0.2
+    , toxcore         >=0.2.12 && <0.3
+    , vector

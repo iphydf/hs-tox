@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+
+# Copy the view, home, and device sync conformance cases (and README) from an
+# hs-toxsync checkout (by default the sibling directory) into
+# test/conformance.
+
+set -euo pipefail
+
+TOX="$(dirname "$0")/.."
+SOURCE="${1:-$TOX/../hs-toxsync}"
+
+cp "$SOURCE"/test/conformance/{view.json,view_random.json,home.json,device.json,README.md} "$TOX"/test/conformance/

@@ -1,0 +1,74 @@
+{-# LANGUAGE StrictData #-}
+-- | Generate symmetric 2-colour block identicons from a key SHA-256 hash to
+-- match other Tox clients.
+module Tox.Client.Identicon
+  ( Identicon (..)
+  , identicon
+  , identiconPng
+  ) where
+
+import qualified Crypto.Hash.SHA256 as SHA256
+import qualified Data.ByteString    as BS
+import           Data.Fixed         (mod')
+import           Data.Word          (Word8)
+
+import           Tox.Client.Png     (Rgb, png)
+
+rows :: Int
+rows = 5
+
+-- | Number of unique columns before horizontal mirroring.
+activeColumns :: Int
+activeColumns = (rows + 1) `div` 2
+
+data Identicon = Identicon
+  { identiconColours :: (Rgb, Rgb)
+  , identiconBlocks  :: [[Bool]]
+    -- ^ Rows of columns. 'True' is the second colour.
+  } deriving (Eq, Show)
+
+identicon :: BS.ByteString -> Identicon
+identicon key = Identicon
+  { identiconColours = (colour 0 first, colour 1 second)
+  , identiconBlocks =
+      [ [ odd (BS.index rest ((row * activeColumns + mirrored col) `mod` BS.length rest))
+        | col <- [0 .. rows - 1] ]
+      | row <- [0 .. rows - 1] ]
+  }
+  where
+    hash = SHA256.hash key
+    -- Extract 6 bytes per colour from the end of the hash.
+    (afterFirst, first) = BS.splitAt (BS.length hash - 6) hash
+    (rest, second) = BS.splitAt (BS.length afterFirst - 6) afterFirst
+    mirrored col = abs (col * 2 - (rows - 1)) `div` 2
+
+-- | Get a colour: 6 hash bytes give the hue. The second colour is lighter.
+colour :: Int -> BS.ByteString -> Rgb
+colour index bytes = hsl hue 0.5 (fromIntegral index / 2 + 0.3)
+  where
+    value = BS.foldl' (\n b -> n * 256 + fromIntegral b) 0 bytes :: Integer
+    hue = fromIntegral value / 0xffffffffffff * 360
+
+-- | Convert HSL to RGB matching Flutter @HSLColor.toColor@.
+hsl :: Double -> Double -> Double -> Rgb
+hsl hue saturation lightness = (channel r, channel g, channel b)
+  where
+    chroma = (1 - abs (2 * lightness - 1)) * saturation
+    secondary = chroma * (1 - abs ((hue / 60) `mod'` 2 - 1))
+    match = lightness - chroma / 2
+    (r, g, b)
+      | hue < 60  = (chroma, secondary, 0)
+      | hue < 120 = (secondary, chroma, 0)
+      | hue < 180 = (0, chroma, secondary)
+      | hue < 240 = (0, secondary, chroma)
+      | hue < 300 = (secondary, 0, chroma)
+      | otherwise = (chroma, 0, secondary)
+    channel :: Double -> Word8
+    channel c = floor ((c + match) * 255 + 0.5)
+
+-- | Draw a square PNG of @size@ pixels, rounded down to whole blocks.
+identiconPng :: Int -> Identicon -> BS.ByteString
+identiconPng size (Identicon colours blocks) =
+  png colours (block * rows) [(block, \x -> row !! (x `div` block)) | row <- blocks]
+  where
+    block = max 1 (size `div` rows)
