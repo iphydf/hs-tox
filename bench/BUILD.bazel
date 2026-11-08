@@ -1,0 +1,109 @@
+load("@rules_haskell//haskell:defs.bzl", "haskell_binary", "haskell_library")
+load("//third_party/haskell/hspec-discover:build_defs.bzl", "hspec_test")
+
+haskell_library(
+    name = "simulation",
+    srcs = glob(["src/Tox/Simulation/*.hs"]),
+    src_strip_prefix = "src",
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    deps = [
+        "//hs-tox:tox-interface",
+        "//hs-toxcore:tox-core",
+        "//hs-toxcore:tox-network",
+        "//third_party/haskell:array",
+        "//third_party/haskell:base",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:containers",
+    ],
+)
+
+haskell_library(
+    name = "tox-bench",
+    srcs = glob(["src/Tox/Bench/*.hs"]),
+    linkstatic = True,
+    src_strip_prefix = "src",
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    deps = [
+        ":simulation",
+        "//hs-tox:tox-hs",
+        "//hs-tox:tox-interface",
+        "//hs-tox/c",
+        "//hs-tox/lean",
+        "//hs-toxcore:tox-network",
+        "//third_party/haskell:array",
+        "//third_party/haskell:base",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:containers",
+    ],
+)
+
+haskell_binary(
+    name = "bench",
+    srcs = ["Main.hs"],
+    ghcopts = ["-Wno-missed-extra-shared-lib"],
+    linkstatic = True,
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    deps = [
+        ":tox-bench",
+        "//third_party/haskell:base",
+        "//third_party/haskell:optparse-applicative",
+        "//third_party/haskell:process",
+        "//third_party/haskell:unix",
+    ],
+)
+
+haskell_binary(
+    name = "bench-live",
+    srcs = ["Live.hs"],
+    ghcopts = [
+        "-threaded",
+        "-Wno-missed-extra-shared-lib",
+    ],
+    linkstatic = True,
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    deps = [
+        ":simulation",
+        ":tox-bench",
+        "//hs-tox:tox-hs",
+        "//hs-tox:tox-interface",
+        "//hs-toxcore:tox-application",
+        "//hs-toxcore:tox-network",
+        "//third_party/haskell:base",
+        "//third_party/haskell:base16-bytestring",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:process",
+        "//third_party/haskell:saltine",
+    ],
+)
+
+hspec_test(
+    name = "testsuite",
+    size = "enormous",
+    srcs = glob(["test/Tox/**/*.hs"]),
+    ghcopts = [
+        "-Wall",
+        "-Wno-missed-extra-shared-lib",
+    ],
+    linkstatic = True,
+    tags = ["no-cross"],
+    deps = [
+        ":simulation",
+        ":tox-bench",
+        "//hs-tox:tox-interface",
+        "//third_party/haskell:base",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:hspec",
+    ],
+)

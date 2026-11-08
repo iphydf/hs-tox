@@ -1,0 +1,156 @@
+cabal-version: 3.0
+name:          tox
+synopsis:      Tox client abstraction, on top of toxcore and toxsync
+version:       0.0.1
+stability:     experimental
+license:       GPL-3.0-only
+license-file:  LICENSE
+build-type:    Simple
+author:        iphy
+maintainer:    iphy
+copyright:     Copyright (c) 2026 The TokTok Team
+homepage:      https://toktok.ltd
+category:      Network
+description:
+  Shared Tox client logic: contacts, chats, groups, calls, file transfers,
+  avatars, linked devices, and settings.
+
+source-repository head
+  type:     git
+  location: https://github.com/TokTok/hs-tox
+
+library
+  default-language: Haskell2010
+  hs-source-dirs:   src
+  ghc-options:      -Wall
+  exposed-modules:
+    Tox.Client
+    Tox.Client.Avatars
+    Tox.Client.Blobs
+    Tox.Client.Changes
+    Tox.Client.Debug
+    Tox.Client.Export
+    Tox.Client.Files
+    Tox.Client.Home
+    Tox.Client.Identicon
+    Tox.Client.Import
+    Tox.Client.Linked
+    Tox.Client.Locations
+    Tox.Client.Messages
+    Tox.Client.Network
+    Tox.Client.Nodes
+    Tox.Client.Outgoing
+    Tox.Client.Pictures
+    Tox.Client.Png
+    Tox.Client.Previews
+    Tox.Client.Qoi
+    Tox.Client.QrCode
+    Tox.Client.Recall
+    Tox.Client.Recording
+    Tox.Client.Relays
+    Tox.Client.Synced
+    Tox.Client.Thread
+    Tox.Client.Toxcore
+    Tox.Client.Toxcore.Hs
+    Tox.Client.Toxcore.Saved
+    Tox.Client.Types
+    Tox.Client.Update
+  other-modules:    Tox.Client.Nodes.BuiltIn
+  build-depends:
+      base               <5
+    , base16-bytestring  >=1      && <1.1
+    , binary             <0.9
+    , bytestring         <0.13
+    , containers         <0.9
+    , cryptohash-sha256  <0.12
+    , directory          <1.4
+    , filepath           <1.6
+    , qrcode-core        <0.10
+    , random             >=1.2    && <1.4
+    , saltine            >=0.2    && <0.3
+    , stm                <2.6
+    , text               <2.2
+    , time               <2
+    , toxav              >=0.0.1  && <0.0.2
+    , toxcore            >=0.2.12 && <0.3
+    , toxsync            >=0.0.1  && <0.0.2
+    , transformers       <0.7
+    , unix               <2.9
+    , vector             <0.14
+
+test-suite testsuite
+  default-language:   Haskell2010
+  type:               exitcode-stdio-1.0
+  hs-source-dirs:     test, c/src, lean/src
+  ghc-options:        -Wall -threaded
+  extra-libraries:    toxengine, uv, sodium
+  if os(darwin)
+    extra-libraries: c++
+  elif !os(android)
+    extra-libraries: stdc++
+
+  main-is:            testsuite.hs
+  build-tool-depends: hspec-discover:hspec-discover
+  other-modules:
+    Tox.Client.Agreement
+    Tox.Client.AgreementSpec
+    Tox.Client.ChangesSpec
+    Tox.Client.Conformance
+    Tox.Client.DebugSpec
+    Tox.Client.DevicesSpec
+    Tox.Client.ExportSpec
+    Tox.Client.FilesSpec
+    Tox.Client.HomeSpec
+    Tox.Client.IdenticonSpec
+    Tox.Client.LinkedSpec
+    Tox.Client.LocationsSpec
+    Tox.Client.MessagesSpec
+    Tox.Client.NetworkSpec
+    Tox.Client.NodesSpec
+    Tox.Client.People
+    Tox.Client.QoiSpec
+    Tox.Client.RecallSpec
+    Tox.Client.RelaysSpec
+    Tox.Client.Sample
+    Tox.Client.ThreadSpec
+    Tox.Client.Toxcore.C
+    Tox.Client.Toxcore.CSpec
+    Tox.Client.Toxcore.Laws
+    Tox.Client.Toxcore.Laws.Conferences
+    Tox.Client.Toxcore.Laws.Files
+    Tox.Client.Toxcore.Laws.Friends
+    Tox.Client.Toxcore.Laws.Groups
+    Tox.Client.Toxcore.Laws.Support
+    Tox.Client.Toxcore.LawsSpec
+    Tox.Client.Toxcore.Lean
+    Tox.Client.Toxcore.Lean.FFI
+    Tox.Client.Toxcore.LeanSpec
+    Tox.Client.Toxcore.Network
+    Tox.Client.Toxcore.World
+    Tox.Client.ToxcoreSpec
+    Tox.Client.UpdateSpec
+  build-depends:
+      aeson
+    , base               <5
+    , base16-bytestring
+    , binary
+    , bytestring
+    , containers
+    , cryptohash-sha256
+    , directory
+    , filepath
+    , hspec
+    , msgpack-binary
+    , msgpack-types
+    , network
+    , QuickCheck         <3
+    , saltine
+    , stm
+    , text
+    , time
+    , tox
+    , toxav
+    , toxcore
+    , toxcore-c
+    , toxsync
+    , vector

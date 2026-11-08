@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+
+# Copy the view, home, and device sync conformance cases (and README) from an
+# rs-toxcore-c checkout (by default the sibling directory) into
+# test/conformance.
+
+set -euo pipefail
+
+TOX="$(dirname "$0")/.."
+SOURCE="${1:-$TOX/../rs-toxcore-c}"
+
+cp "$SOURCE"/sync/conformance/{view.json,view_random.json,home.json,device.json,README.md} "$TOX"/test/conformance/

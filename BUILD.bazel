@@ -1,0 +1,240 @@
+load("@rules_haskell//haskell:defs.bzl", "haskell_library")
+load("//third_party/haskell/hspec-discover:build_defs.bzl", "hspec_test")
+load("//tools/project:build_defs.bzl", "project")
+
+project(
+    license = "gpl3-https",
+    cabal_test_sources = [
+        "//hs-tox/c:cabal_sources",
+        "//hs-tox/lean:cabal_sources",
+    ],
+)
+
+haskell_library(
+    name = "tox-interface",
+    srcs = [
+        "src/Tox/Client/Toxcore.hs",
+        "src/Tox/Client/Toxcore/Saved.hs",
+    ],
+    src_strip_prefix = "src",
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//hs-toxcore:tox-core",
+        "//hs-toxcore:tox-crypto",
+        "//hs-toxcore:tox-network",
+        "//hs-toxcore:tox-persistence",
+        "//third_party/haskell:base",
+        "//third_party/haskell:binary",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:containers",
+        "//third_party/haskell:saltine",
+        "//third_party/haskell:text",
+    ],
+)
+
+haskell_library(
+    name = "tox-hs",
+    srcs = ["src/Tox/Client/Toxcore/Hs.hs"],
+    src_strip_prefix = "src",
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":tox-interface",
+        "//hs-toxcore:tox-application",
+        "//hs-toxcore:tox-network",
+        "//third_party/haskell:base",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:containers",
+    ],
+)
+
+haskell_library(
+    name = "hs-tox",
+    srcs = glob(
+        ["src/**/*.hs"],
+        exclude = [
+            "src/Tox/Client/Toxcore.hs",
+            "src/Tox/Client/Toxcore/*.hs",
+        ],
+    ),
+    ghcopts = ["-j4"],
+    src_strip_prefix = "src",
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    version = "0.0.1",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":tox-interface",
+        "//hs-toxav",
+        "//hs-toxcore:tox-application",
+        "//hs-toxcore:tox-conference",
+        "//hs-toxcore:tox-core",
+        "//hs-toxcore:tox-crypto",
+        "//hs-toxcore:tox-groups",
+        "//hs-toxcore:tox-messenger",
+        "//hs-toxcore:tox-network",
+        "//hs-toxcore:tox-persistence",
+        "//hs-toxcore:tox-session",
+        "//hs-toxsync",
+        "//third_party/haskell:base",
+        "//third_party/haskell:base16-bytestring",
+        "//third_party/haskell:binary",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:containers",
+        "//third_party/haskell:cryptohash-sha256",
+        "//third_party/haskell:directory",
+        "//third_party/haskell:filepath",
+        "//third_party/haskell:qrcode-core",
+        "//third_party/haskell:random",
+        "//third_party/haskell:saltine",
+        "//third_party/haskell:stm",
+        "//third_party/haskell:text",
+        "//third_party/haskell:time",
+        "//third_party/haskell:transformers",
+        "//third_party/haskell:unix",
+        "//third_party/haskell:vector",
+    ],
+)
+
+LAW_SRCS = [
+    "test/Tox/Client/Toxcore/Laws.hs",
+    "test/Tox/Client/Toxcore/World.hs",
+] + glob(["test/Tox/Client/Toxcore/Laws/*.hs"])
+
+haskell_library(
+    name = "tox-laws",
+    testonly = True,
+    srcs = LAW_SRCS,
+    src_strip_prefix = "test",
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":tox-interface",
+        "//hs-toxcore:tox-core",
+        "//hs-toxcore:tox-network",
+        "//third_party/haskell:QuickCheck",
+        "//third_party/haskell:base",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:containers",
+    ],
+)
+
+# Test helpers to run whole clients. Apps use these as well.
+PEOPLE_SRCS = [
+    "test/Tox/Client/Agreement.hs",
+    "test/Tox/Client/People.hs",
+    "test/Tox/Client/Sample.hs",
+]
+
+haskell_library(
+    name = "tox-people",
+    testonly = True,
+    srcs = PEOPLE_SRCS,
+    src_strip_prefix = "test",
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":hs-tox",
+        ":tox-hs",
+        ":tox-interface",
+        ":tox-laws",
+        "//hs-toxav",
+        "//hs-toxcore:tox-application",
+        "//hs-toxcore:tox-crypto",
+        "//hs-toxcore:tox-network",
+        "//hs-toxcore:tox-persistence",
+        "//hs-toxsync",
+        "//third_party/haskell:QuickCheck",
+        "//third_party/haskell:base",
+        "//third_party/haskell:base16-bytestring",
+        "//third_party/haskell:binary",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:containers",
+        "//third_party/haskell:cryptohash-sha256",
+        "//third_party/haskell:directory",
+        "//third_party/haskell:filepath",
+        "//third_party/haskell:hspec",
+        "//third_party/haskell:saltine",
+        "//third_party/haskell:text",
+        "//third_party/haskell:time",
+        "//third_party/haskell:vector",
+    ],
+)
+
+# The laws take as long as all other tests. Run both at the same time.
+LAWS_SPEC = ["test/Tox/Client/Toxcore/LawsSpec.hs"]
+
+hspec_test(
+    name = "laws_test",
+    srcs = LAWS_SPEC,
+    ghcopts = ["-threaded", "-Wall", "-Wno-missed-extra-shared-lib"],
+    linkstatic = True,
+    tags = ["block-network", "no-cross"],
+    size = "enormous",
+    deps = [
+        ":tox-hs",
+        ":tox-laws",
+        "//hs-tox/c",
+        "//hs-tox/lean",
+        "//third_party/haskell:base",
+        "//third_party/haskell:hspec",
+    ],
+)
+
+hspec_test(
+    name = "testsuite",
+    srcs = glob(["test/Tox/**/*.hs"], exclude = LAW_SRCS + LAWS_SPEC + PEOPLE_SRCS),
+    ghcopts = ["-threaded", "-Wall", "-Wno-missed-extra-shared-lib"],
+    linkstatic = True,
+    tags = ["block-network", "no-cross"],
+    size = "enormous",
+    data = glob(["test/conformance/*.json"]),
+    deps = [
+        ":hs-tox",
+        ":tox-hs",
+        ":tox-interface",
+        ":tox-laws",
+        ":tox-people",
+        "//hs-tox/c",
+        "//hs-tox/lean",
+        "//hs-toxav",
+        "//hs-toxcore-c",
+        "//hs-toxcore:tox-application",
+        "//hs-toxcore:tox-core",
+        "//hs-toxcore:tox-crypto",
+        "//hs-toxcore:tox-network",
+        "//hs-toxcore:tox-persistence",
+        "//hs-toxsync",
+        "//third_party/haskell:QuickCheck",
+        "//third_party/haskell:aeson",
+        "//third_party/haskell:base",
+        "//third_party/haskell:base16-bytestring",
+        "//third_party/haskell:binary",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:containers",
+        "//third_party/haskell:cryptohash-sha256",
+        "//third_party/haskell:directory",
+        "//third_party/haskell:filepath",
+        "//third_party/haskell:hspec",
+        "//third_party/haskell:network",
+        "//third_party/haskell:saltine",
+        "//third_party/haskell:text",
+        "//third_party/haskell:time",
+        "//third_party/haskell:vector",
+    ],
+)
