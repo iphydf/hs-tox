@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
--- | Client with friends and chats, made from events.
+-- | A client with friends and chats, made from events.
 module Tox.Client.Sample
   ( alice
   , bob
@@ -22,6 +22,8 @@ import qualified Data.Text                   as Text
 import           Data.Time                   (UTCTime (..), fromGregorian,
                                               secondsToDiffTime)
 import qualified Tox.Application.Tox         as Tox
+import qualified Tox.AV                      as AV
+import qualified Tox.AV.Playout              as Playout
 import qualified Tox.Network.Core.PacketKind as PacketKind
 
 import           Tox.Client
@@ -37,14 +39,14 @@ carol = ContactId (Text.replicate 8 "19A974C2")
 team :: GroupId
 team = GroupId (Text.replicate 8 "C0FFEE00")
 
--- | In November 2026.
+-- | A time in November 2026.
 at :: Int -> Integer -> Integer -> UTCTime
 at day hour minute = UTCTime (fromGregorian 2026 11 day)
   (secondsToDiffTime (hour * 3600 + minute * 60))
 
 -- | No chat open, with the app in front.
 unseen :: Viewing
-unseen = Viewing Nothing True True 100
+unseen = Viewing Nothing True True 100 "Lab phone"
 
 looking :: Chat -> Viewing
 looking chat = unseen { viewingChat = Just chat }
@@ -52,11 +54,11 @@ looking chat = unseen { viewingChat = Just chat }
 applying :: [Event] -> Client -> Client
 applying events client = foldl (\c e -> fst (update unseen e c)) client events
 
--- | Commands of the last event, after the others.
+-- | Get the commands of the last event, after the others.
 commands :: [Event] -> Event -> [Command]
 commands events event = snd (update unseen event (applying events sample))
 
--- | IDs in the order the sample's client makes them.
+-- | Return the nth message ID from the initial sample client.
 made :: Int -> MessageId
 made = (unused (clientIds initialClient) !!)
 
@@ -109,4 +111,7 @@ sampleReport = Debug.Report
       , (Tox.RelayLink Tox.Sent, Tox.Count 2 3072)
       , (Tox.Requests Tox.SearchFriend, Tox.Count 7 1400)
       ]
+  , Debug.reportCalls =
+      [ Debug.Call "1d16d2ab" (Playout.Stats 3 1 2 0) (Just (AV.VideoStats 600 5 7 22 2 3 66 598 0))
+          (Just "c2.exynos.h264.encoder, NV12 480x640 in rows of 512, planes of 640") ]
   }

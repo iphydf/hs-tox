@@ -1,4 +1,5 @@
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE StrictData #-}
 -- | Our messages in flight: parts Tox holds and parts the friend confirmed.
 -- We can send a message again at any time and only the missing parts go.
 module Tox.Client.Outgoing
@@ -18,7 +19,7 @@ import qualified Data.Map.Strict         as Map
 import           Data.Text               (Text)
 import           Data.Time               (UTCTime, getCurrentTime)
 import           Data.Word               (Word32)
-import qualified Tox.Application.Tox     as Tox
+import qualified Tox.Client.Toxcore      as Tox
 import           Tox.Crypto.Core.Key     (PublicKey)
 
 import           Tox.Client.Messages     (parts)
@@ -70,7 +71,7 @@ send tox (Outgoing v) cid pk i text confirmed = modifyMVar v $ \st -> do
       Left Tox.SendQueueFull -> pure (p { prUnsent = True }, receipts)
       Left _ -> pure (p { prUnsent = False }, receipts)
 
--- | Gives how many parts of the message the friend has now.
+-- | Get how many parts of the message the friend has now.
 receipt :: Outgoing -> PublicKey -> Word32 -> IO [Report]
 receipt (Outgoing v) pk r = modifyMVar v $ \st -> case Map.lookup (pk, r) (stReceipts st) of
   Nothing -> pure (st, [])
@@ -84,7 +85,8 @@ receipt (Outgoing v) pk r = modifyMVar v $ \st -> case Map.lookup (pk, r) (stRec
                 , stMessages = (if finished then Map.delete else (`Map.insert` p')) (pk, i) (stMessages st) }
            , [Confirmed (prContact p) i (prConfirmed p') now] )
 
--- | Tox forgets the parts it held when the friend goes offline.
+-- | Forget the parts that Tox held for a friend who went offline. Tox forgets
+-- them too.
 friendGone :: Outgoing -> PublicKey -> IO ()
 friendGone (Outgoing v) pk = modifyMVar_ v $ \st -> pure st
   { stMessages = Map.mapWithKey (\(p, _) m -> if p == pk then m { prHeld = 0, prUnsent = False } else m) (stMessages st)

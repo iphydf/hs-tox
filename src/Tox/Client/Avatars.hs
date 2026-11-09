@@ -1,6 +1,7 @@
 {-# LANGUAGE LambdaCase #-}
--- | Avatar transfers, as Tox clients do them: avatar-kind files whose ID is
--- the SHA-256, up to 64 KiB. Empty means no avatar. Kept in memory.
+{-# LANGUAGE StrictData #-}
+-- | Transfer Tox avatars in memory. Each avatar is an avatar-kind file up to
+-- 64 KiB with a SHA-256 ID (empty means no avatar).
 module Tox.Client.Avatars
   ( Report (..)
   , Avatars
@@ -25,21 +26,21 @@ import qualified Data.ByteString.Base16  as Base16
 import           Data.Map.Strict         (Map)
 import qualified Data.Map.Strict         as Map
 import           Data.Word               (Word64, Word8)
-import qualified Tox.Application.Tox     as Tox
+import qualified Tox.Client.Toxcore      as Tox
 import           Tox.Crypto.Core.Key     (PublicKey)
 
 import           Tox.Client.Types
 
 data Report
   = Avatar ContactId (Maybe BS.ByteString)
-    -- ^ PNG, or Nothing if they removed theirs.
+    -- ^ The avatar as a PNG. 'Nothing' if the friend removed it.
   deriving (Eq, Show)
 
 data Avatar
   = Ours BS.ByteString [(Word64, Int)]
     -- ^ With the chunks Tox had no room for yet, in order.
   | Theirs ContactId BS.ByteString Word64 BS.ByteString
-    -- ^ Expected hash and size, and what came so far.
+    -- ^ Target hash, total size, and partial avatar bytes.
 
 newtype Avatars = Avatars (MVar (Map (PublicKey, Tox.FileRef) Avatar))
 
@@ -60,7 +61,7 @@ send tox (Avatars v) pk = \case
       Right n -> modifyMVar_ v (pure . Map.insert (pk, Tox.Outgoing n) (Ours png []))
       Left _  -> pure ()
 
--- | Accept it if it can be an avatar. Size 0 means they have none.
+-- | Accept an avatar if it can be one. Size 0 means they have none.
 offered :: Tox.Tox -> Avatars -> ContactId -> PublicKey -> Word8 -> Word64 -> BS.ByteString -> IO [Report]
 offered tox (Avatars v) cid pk n size hash
   | size == 0 = [Avatar cid Nothing] <$ refuse
@@ -73,7 +74,8 @@ offered tox (Avatars v) cid pk n size hash
 has :: Avatars -> PublicKey -> Tox.FileRef -> IO Bool
 has (Avatars v) pk ref = Map.member (pk, ref) <$> readMVar v
 
--- | Length 0 means the friend has all of it.
+-- | Send a chunk that the friend asked for. Length 0 means the friend has all
+-- of it.
 requested :: Tox.Tox -> Avatars -> PublicKey -> Word8 -> Word64 -> Int -> IO ()
 requested tox av@(Avatars v) pk n position len
   | len == 0 = modifyMVar_ v (pure . Map.delete key)
@@ -84,7 +86,7 @@ requested tox av@(Avatars v) pk n position len
       flushOne tox av key
   where key = (pk, Tox.Outgoing n)
 
--- | When complete, gives the avatar if the hash matches.
+-- | Take a chunk. When complete, give the avatar if the hash matches.
 received :: Tox.Tox -> Avatars -> PublicKey -> Word8 -> Word64 -> BS.ByteString -> IO [Report]
 received tox (Avatars v) pk n position bytes = modifyMVar v $ \known -> case Map.lookup key known of
   Just (Theirs cid hash size got)
@@ -103,7 +105,7 @@ received tox (Avatars v) pk n position bytes = modifyMVar v $ \known -> case Map
 cancelled :: Avatars -> PublicKey -> Tox.FileRef -> IO ()
 cancelled (Avatars v) pk ref = modifyMVar_ v (pure . Map.delete (pk, ref))
 
--- | Tox ends a friend's transfers when they go offline.
+-- | Forget the transfers with a friend who went offline, because Tox ends them.
 friendGone :: Avatars -> PublicKey -> IO ()
 friendGone (Avatars v) pk = modifyMVar_ v (pure . Map.filterWithKey (\(p, _) _ -> p /= pk))
 

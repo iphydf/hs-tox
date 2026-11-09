@@ -12,8 +12,8 @@ import           Data.Text           (Text)
 import qualified Data.Text.Encoding  as Text
 import qualified Tox.Application.Tox as Tox
 
--- | Never splits a UTF-8 character. Splits after whitespace if the second
--- half of the part has some.
+-- | Split a message for Tox. This never splits a UTF-8 character, and splits
+-- after whitespace if the second half of the part has some.
 split :: Int -> ByteString -> [ByteString]
 split limit bytes
   | BS.length bytes <= limit = [bytes]
@@ -24,7 +24,7 @@ split limit bytes
     continuing b = b .&. 0xc0 == 0x80
     blank b = b `elem` [0x09, 0x0a, 0x0d, 0x20]
 
--- | 1 Tox message each. Only depends on the text, so it's the same after a
--- restart.
+-- | Split text into parts of 1 Tox message each. This only depends on the
+-- text, so it's the same after a restart.
 parts :: Text -> [ByteString]
 parts = split Tox.maxMessageLength . Text.encodeUtf8

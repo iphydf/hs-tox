@@ -1,6 +1,7 @@
 {-# LANGUAGE LambdaCase          #-}
 {-# LANGUAGE OverloadedStrings   #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE StrictData          #-}
 -- | File transfers with friends. Reports progress in steps.
 module Tox.Client.Files
   ( Report (..)
@@ -39,7 +40,7 @@ import           System.FilePath         (splitExtension, (</>))
 import           System.IO               (Handle, IOMode (..), SeekMode (..),
                                           hClose, hFileSize, hSeek,
                                           hSetFileSize, openBinaryFile)
-import qualified Tox.Application.Tox     as Tox
+import qualified Tox.Client.Toxcore      as Tox
 import           Tox.Crypto.Core.Key     (PublicKey)
 
 import           Tox.Client.Types
@@ -60,8 +61,8 @@ data Transfer = Transfer
     -- ^ Open during the transfer.
   , trReported :: Word64
   , trUnsent   :: [(Word64, Int)]
-    -- ^ Chunks Tox asked for but had no room for yet, in order. Tox only
-    -- asks once, and only takes them in order.
+    -- ^ Queue of requested chunks waiting for buffer space (Tox never
+    -- re-requests a chunk and expects chunks in order).
   }
 
 newtype Transfers = Transfers (MVar (Map (PublicKey, Tox.FileRef) Transfer))
@@ -73,7 +74,7 @@ newTransfers = Transfers <$> newMVar Map.empty
 retryInterval :: Int
 retryInterval = 50000
 
--- | Nothing if Tox refuses it.
+-- | Offer a file. Return 'Nothing' if Tox refuses it.
 offer :: Tox.Tox -> Transfers -> ContactId -> PublicKey -> FilePath -> Text -> Word64 -> Maybe BS.ByteString
       -> IO (Maybe FileRef)
 offer tox (Transfers ts) cid pk path name size fileId =
@@ -94,7 +95,7 @@ offered tox (Transfers ts) dir now cid pk n kind size name
       pure (Just path)
   where millis = (round :: Rational -> Integer) . (* 1000) . toRational . utcTimeToPOSIXSeconds
 
--- | Resumes after what's already in the file.
+-- | Accept a file. This resumes after what's already in the file.
 accept :: Tox.Tox -> Transfers -> PublicKey -> FileRef -> FilePath -> IO [Report]
 accept tox (Transfers ts) pk ref path = modifyMVar ts $ \known -> case Map.lookup key known of
   Just t -> do
@@ -118,7 +119,7 @@ accept tox (Transfers ts) pk ref path = modifyMVar ts $ \known -> case Map.looku
       Receiving n -> Tox.fileSeek tox pk n position
       Sending _   -> pure (Right ())
 
--- | Also deletes their partial file.
+-- | Cancel a transfer. This also deletes their partial file.
 cancel :: Tox.Tox -> Transfers -> PublicKey -> FileRef -> IO ()
 cancel tox ts pk ref = do
   void $ Tox.fileControl tox pk (toxRef ref) Tox.FileCancel
@@ -136,7 +137,8 @@ received tox ts@(Transfers v) pk n position bytes
       _ -> pure (known, [])
   where key = (pk, Tox.Incoming n)
 
--- | Length 0 means the friend has all of it.
+-- | Send a chunk that the friend asked for. Length 0 means the friend has all
+-- of it.
 requested :: Tox.Tox -> Transfers -> PublicKey -> Word8 -> Word64 -> Int -> IO [Report]
 requested tox ts@(Transfers v) pk n position len
   | len == 0 = end ts pk (Tox.Outgoing n) True
@@ -149,7 +151,7 @@ controlled ts pk ref = \case
   Tox.FileCancel -> end ts pk ref False
   _ -> pure []
 
--- | Tox ends a friend's transfers when they go offline.
+-- | Forget the transfers with a friend who went offline, because Tox ends them.
 friendGone :: Transfers -> PublicKey -> IO ()
 friendGone (Transfers v) pk = modifyMVar_ v $ \known -> do
   let (gone, kept) = Map.partitionWithKey (\(p, _) _ -> p == pk) known
@@ -186,8 +188,8 @@ flushOne tox ts@(Transfers v) key@(pk, ref) = orCancel tox ts key $ modifyMVar v
       Tox.Outgoing n -> n
       Tox.Incoming n -> n
 
--- | IO errors (like a full disk) cancel the transfer instead of killing the
--- thread.
+-- | Run a transfer step. IO errors (e.g. a full disk) cancel the transfer
+-- instead of killing the thread.
 orCancel :: Tox.Tox -> Transfers -> (PublicKey, Tox.FileRef) -> IO [Report] -> IO [Report]
 orCancel tox ts (pk, ref) act = try act >>= \case
   Right events -> pure events
@@ -224,8 +226,8 @@ fromToxRef = \case
   Tox.Outgoing n -> Sending n
   Tox.Incoming n -> Receiving n
 
--- | Cut to what a file system takes. Keeps the extension unless it's too
--- long to be one.
+-- | Shorten a file name to fit the filesystem limit. Preserve the extension
+-- unless it is too long.
 fitted :: String -> FilePath -> FilePath
 fitted prefix name
   | length prefix + length name <= limit = prefix <> name
@@ -237,8 +239,8 @@ fitted prefix name
       _                                 -> (name, "")
     maxExtension = 16
 
--- | No directories or hidden files, and ASCII only so the path encoding can't
--- mangle it.
+-- | Make a safe file name: no directories or hidden files, and ASCII only so
+-- the path encoding can't mangle it.
 safeName :: Text -> FilePath
 safeName name = case Text.unpack (Text.dropWhile (== '.') (Text.map plain name)) of
   "" -> "file"

@@ -1,8 +1,9 @@
 {-# LANGUAGE LambdaCase          #-}
 {-# LANGUAGE ScopedTypeVariables #-}
--- | Account sync blobs to and from a linked account's home: files of their
--- own kind whose ID is the SHA-256. Stored on disk by ID in hex. We only
--- take ones we asked for, and only if the hash matches.
+{-# LANGUAGE StrictData          #-}
+-- | Transfer account sync blobs with the account home (custom file kind,
+-- SHA-256 file ID). We store blobs on disk by hex ID and only accept requested
+-- blobs if the hash matches.
 module Tox.Client.Blobs
   ( Report (..)
   , Blobs
@@ -43,7 +44,7 @@ import           System.IO               (Handle, IOMode (..), SeekMode (..),
                                           hClose, hSeek, openBinaryFile,
                                           withBinaryFile)
 import           System.Posix.Files      (createLink)
-import qualified Tox.Application.Tox     as Tox
+import qualified Tox.Client.Toxcore      as Tox
 import           Tox.Crypto.Core.Key     (PublicKey)
 
 import qualified Tox.Client.Avatars      as Avatars
@@ -59,13 +60,14 @@ data Transfer
   = Sending FilePath [(Word64, Int)]
     -- ^ With the chunks Tox had no room for yet, in order.
   | Taking BS.ByteString Word64 Handle SHA256.Ctx Word64
-    -- ^ Expected blob ID and size, the file, and the hash and size so far.
+    -- ^ Blob ID, total size, file handle, running hash state, and current byte
+    -- count.
 
 data Blobs = Blobs
   { blobsDir       :: FilePath
   , blobsTransfers :: MVar (Map (PublicKey, Tox.FileRef) Transfer)
   , blobsWanted    :: MVar (Map (PublicKey, BS.ByteString) (Maybe FilePath))
-    -- ^ Where each goes, if not in the blobs directory.
+    -- ^ Optional destination path (defaults to the blobs directory).
   }
 
 newBlobs :: FilePath -> IO Blobs
@@ -79,12 +81,12 @@ blobKind = 176
 pathOf :: Blobs -> BS.ByteString -> FilePath
 pathOf blobs blob = blobsDir blobs </> Char8.unpack (Base16.encode blob)
 
--- | Returns the blob ID.
+-- | Store a blob. Return the blob ID.
 store :: Blobs -> BS.ByteString -> IO BS.ByteString
 store blobs bytes = blob <$ BS.writeFile (pathOf blobs blob) bytes
   where blob = SHA256.hash bytes
 
--- | Stores a copy. Returns the blob ID.
+-- | Store a copy of a file. Return the blob ID.
 storeFile :: Blobs -> FilePath -> IO BS.ByteString
 storeFile blobs path = do
   blob <- withBinaryFile path ReadMode $ \h ->
@@ -94,12 +96,12 @@ storeFile blobs path = do
   blob <$ keepAs path (pathOf blobs blob)
   where chunkSize = 64 * 1024
 
--- | Accept it when the friend offers it.
+-- | Accept the blob when the friend offers it.
 want :: Blobs -> PublicKey -> BS.ByteString -> Maybe FilePath -> IO ()
 want blobs pk blob target = modifyMVar_ (blobsWanted blobs) (pure . Map.insert (pk, blob) target)
 
--- | Path if we have it. Copied to the target if it's only in the blobs
--- directory.
+-- | Get the path if we have the blob. Copy it to the target if it's only in the
+-- blobs directory.
 located :: Blobs -> BS.ByteString -> Maybe FilePath -> IO (Maybe FilePath)
 located blobs blob target = do
   let kept = pathOf blobs blob
@@ -136,7 +138,8 @@ partOf blobs blob = pathOf blobs blob <> ".part"
 has :: Blobs -> PublicKey -> Tox.FileRef -> IO Bool
 has blobs pk ref = Map.member (pk, ref) <$> readMVar (blobsTransfers blobs)
 
--- | Length 0 means the friend has all of it.
+-- | Send a chunk that the friend asked for. Length 0 means the friend has all
+-- of it.
 requested :: Tox.Tox -> Blobs -> PublicKey -> Word8 -> Word64 -> Int -> IO ()
 requested tox blobs pk n position len
   | len == 0 = modifyMVar_ (blobsTransfers blobs) (pure . Map.delete key)
@@ -147,8 +150,8 @@ requested tox blobs pk n position len
       flushOne tox blobs key
   where key = (pk, Tox.Outgoing n)
 
--- | When complete, gives the blob and its file (and bytes if it's small
--- enough to be an avatar), or missing if the hash doesn't match.
+-- | Take a chunk. When complete, give the blob and its file (and bytes if it's
+-- small enough to be an avatar), or missing if the hash doesn't match.
 received :: Tox.Tox -> Blobs -> PublicKey -> Word8 -> Word64 -> BS.ByteString -> IO [Report]
 received tox blobs pk n position bytes = modifyMVar (blobsTransfers blobs) $ \known -> case Map.lookup key known of
   Just (Taking blob size h ctx got)
@@ -179,8 +182,8 @@ cancelled blobs pk ref = modifyMVar_ (blobsTransfers blobs) $ \known -> do
   mapM_ (dropped blobs) (Map.lookup (pk, ref) known)
   pure (Map.delete (pk, ref) known)
 
--- | Tox ends a friend's transfers when they go offline. We ask again in the
--- next session.
+-- | Forget the transfers with a friend who went offline, because Tox ends them.
+-- We ask again in the next session.
 friendGone :: Blobs -> PublicKey -> IO ()
 friendGone blobs pk = do
   modifyMVar_ (blobsTransfers blobs) $ \known -> do

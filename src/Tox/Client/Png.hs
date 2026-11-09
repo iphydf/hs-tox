@@ -13,7 +13,7 @@ import           Data.Word               (Word32, Word8)
 
 type Rgb = (Word8, Word8, Word8)
 
--- | Colour by column and row.
+-- | Make a PNG with a colour by column and row.
 png :: Int -> Int -> (Int -> Int -> Rgb) -> BS.ByteString
 png width height pixel = BL.toStrict . B.toLazyByteString $
   B.byteString (BS.pack [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -39,7 +39,8 @@ chunk kind body =
     <> B.word32BE (crc32 typed)
   where typed = BS.pack (map (fromIntegral . fromEnum) kind) <> body
 
--- | Deflate stored blocks (up to 65535 bytes each) in a zlib stream.
+-- | Wrap the bytes as deflate stored blocks (up to 65535 bytes each) in a zlib
+-- stream.
 zlib :: BS.ByteString -> BS.ByteString
 zlib bytes = build $
   B.word8 0x78 <> B.word8 0x01 <> blocks bytes <> B.word32BE (adler32 bytes)

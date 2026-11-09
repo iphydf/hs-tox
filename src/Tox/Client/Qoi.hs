@@ -34,7 +34,8 @@ headerSize, endSize :: Int
 headerSize = 14
 endSize = 8
 
--- | Nothing if it isn't a header we'd decode.
+-- | Read the size from a header. Return 'Nothing' if it isn't a header we'd
+-- decode.
 qoiSize :: BS.ByteString -> Maybe (Int, Int)
 qoiSize bytes
   | BS.length bytes < headerSize = Nothing
@@ -49,7 +50,7 @@ qoiSize bytes
     colourSpace = BS.index bytes 13
     be32 at = foldl (\n i -> n `shiftL` 8 .|. fromIntegral (BS.index bytes (at + i))) 0 [0 .. 3]
 
--- | RGBA pixels, row by row.
+-- | Decode to RGBA pixels, row by row.
 decodeQoi :: BS.ByteString -> Either String (Int, Int, VS.Vector Word8)
 decodeQoi bytes = do
   (width, height) <- maybe (Left "bad header") Right (qoiSize bytes)
@@ -109,7 +110,7 @@ rgba r g b a = fromIntegral r `shiftL` 24 .|. fromIntegral g `shiftL` 16 .|. fro
 channel :: Int -> Word32 -> Word8
 channel c px = fromIntegral (px `shiftR` (24 - 8 * c))
 
--- | Takes RGBA pixels row by row.
+-- | Encode RGBA pixels, row by row.
 encodeQoi :: Int -> Int -> BS.ByteString -> Maybe BS.ByteString
 encodeQoi width height pixels
   | width <= 0 || height <= 0 || width * height > maxPixels || BS.length pixels /= width * height * 4 = Nothing
@@ -161,7 +162,7 @@ encodeQoi width height pixels
         db = d 2
     hashOf px = fromIntegral ((channel 0 px * 3 + channel 1 px * 5 + channel 2 px * 7 + channel 3 px * 11) `mod` 64)
 
--- | BMP no larger than this on its longer side.
+-- | Make a BMP no larger than this on its longer side.
 qoiBitmap :: Int -> BS.ByteString -> Either String BS.ByteString
 qoiBitmap longest bytes = do
   (width, height, pixels) <- decodeQoi bytes
@@ -183,7 +184,7 @@ qoiBitmap longest bytes = do
         in fromIntegral (add (0 :: Int) 0 0 `div` (rows * columns)) :: Word8
   pure $ bmp w h shrunk
 
--- | 32 bits per pixel with alpha, top row first.
+-- | Encode a BMP with 32 bits per pixel with alpha, top row first.
 bmp :: Int -> Int -> VS.Vector Word8 -> BS.ByteString
 bmp w h bgra = LBS.toStrict (Builder.toLazyByteString header) <> pixelBytes
   where

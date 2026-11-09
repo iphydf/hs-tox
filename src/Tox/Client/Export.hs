@@ -18,15 +18,15 @@ import qualified Tox.Application.Save    as Save
 import           Tox.Client
 import           Tox.Client.Types
 import qualified Tox.Crypto.Core.KeyPair as KeyPair
-import qualified Tox.Session.Friend      as Messenger
+import qualified Tox.Messenger           as Messenger
 
--- | Nothing if our key doesn't parse.
+-- | Export our account. Return 'Nothing' if our key doesn't parse.
 exportSave :: Identity -> Client -> Maybe BS.ByteString
 exportSave (Identity secret nospam) client = do
   sk <- Sodium.decode secret
   pure . LBS.toStrict . Binary.encode . Save.toSaveData $ Save.Profile
     { Save.profileKeys = KeyPair.fromSecretKey sk
-      -- Saved the other way round from what the API gives.
+      -- Swap nospam byte order between API and save format.
     , Save.profileNospam = byteSwap32 nospam
     , Save.profileName = utf8 (profileNickname (clientProfile client))
     , Save.profileStatusMessage = utf8 (profileStatus (clientProfile client))

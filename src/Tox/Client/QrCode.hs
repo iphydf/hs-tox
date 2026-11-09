@@ -14,7 +14,7 @@ import qualified Data.Vector.Unboxed       as Vector
 
 import           Tox.Client.Png            (png)
 
--- | A Tox ID's code as a PNG of @size@ pixels square, dark on white, with
+-- | Draw a Tox ID's code as a PNG of @size@ pixels square, dark on white, with
 -- a white border a twentieth of it wide.
 toxIdQr :: Int -> Text -> BS.ByteString
 toxIdQr size address =

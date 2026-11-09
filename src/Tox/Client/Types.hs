@@ -1,7 +1,8 @@
 {-# LANGUAGE LambdaCase        #-}
 {-# LANGUAGE OverloadedStrings #-}
--- | What a Tox client keeps: contacts and their messages, groups, invites,
--- calls, the profile and settings.
+{-# LANGUAGE StrictData        #-}
+-- | Data model for Tox client contacts, messages, groups, invites, calls,
+-- profile, and settings.
 module Tox.Client.Types
   ( ContactId (..)
   , toxIdLength
@@ -23,6 +24,7 @@ module Tox.Client.Types
   , Staged (..)
   , AccountSettings (..)
   , DeviceSettings (..)
+  , Toxcore (..)
   , Contact (..)
   , Mute (..)
   , muted
@@ -37,11 +39,16 @@ module Tox.Client.Types
   , memberActions
   , GroupEntry (..)
   , entryInUse
+  , entryText
   , Happening (..)
+  , GroupFile (..)
+  , groupFileName
   , Invite (..)
   , Founding (..)
   , groupMuted
   , mentions
+  , memberLabel
+  , noticeText
   , groupNick
   , Profile (..)
   , ProfileId (..)
@@ -56,8 +63,12 @@ module Tox.Client.Types
   , glareWait
   , meeting
   , ringTimeout
+  , typingPause
+  , shownMessage
+  , shownText
   ) where
 
+import           Control.Applicative    ((<|>))
 import qualified Crypto.Hash.SHA256     as SHA256
 import           Data.Bits              (shiftR, xor)
 import qualified Data.ByteString        as BS
@@ -68,13 +79,14 @@ import           Data.Int               (Int64)
 import           Data.Map.Strict        (Map)
 import qualified Data.Map.Strict        as Map
 import           Data.Maybe             (fromMaybe, isNothing)
-import           Data.Set               (Set)
 import           Data.Text              (Text)
 import qualified Data.Text              as Text
 import qualified Data.Text.Encoding     as Text
 import           Data.Time              (NominalDiffTime, UTCTime)
 import           Data.Word              (Word32, Word64, Word8)
 import qualified Tox.Application.Tox    as Tox
+import qualified Tox.Share.Info         as Info
+import           Tox.Share.Info         (Info)
 
 -- | Friend's public key in upper case hex.
 newtype ContactId = ContactId Text
@@ -83,12 +95,13 @@ newtype ContactId = ContactId Text
 toxIdLength :: Int
 toxIdLength = 76
 
--- | Tox ID from a public key and nospam in hex, with the checksum.
+-- | Make a Tox ID from a public key and nospam in hex, with the checksum.
 toxId :: Text -> Text -> Text
 toxId key nospam = Text.toUpper (address <> hex (checksum (unhex address)))
   where address = key <> nospam
 
--- | 2 bytes: XOR of all the even bytes, and of all the odd ones.
+-- | Compute the 2-byte checksum: the XOR of all the even bytes, and of all the
+-- odd ones.
 checksum :: BS.ByteString -> BS.ByteString
 checksum bytes = BS.pack [foldr xor 0 evens, foldr xor 0 odds]
   where
@@ -99,7 +112,7 @@ checksum bytes = BS.pack [foldr xor 0 evens, foldr xor 0 odds]
 hex :: BS.ByteString -> Text
 hex = Text.decodeUtf8 . Base16.encode
 
--- | Empty if it isn't hex.
+-- | Decode hex. Return empty if it isn't hex.
 unhex :: Text -> BS.ByteString
 unhex = fromRight BS.empty . Base16.decode . Text.encodeUtf8
 
@@ -108,28 +121,32 @@ data Identity = Identity
   , identityNospam    :: Word32
   } deriving (Eq, Show)
 
--- | From the profile's 'Ids', or a linked account's event ID (32 bytes either
--- way).
+-- | A 32-byte message ID from 'Ids' or from a linked account event.
 newtype MessageId = MessageId BS.ByteString
   deriving (Eq, Ord, Show)
 
--- | Where the profile's new message IDs come from, so they're unique
--- without any randomness here.
+-- | Deterministic generator for unique profile message IDs without runtime
+-- randomness.
 data Ids = Ids
   { idsSeed :: BS.ByteString
     -- ^ Random, made with the profile.
   , idsUsed :: Word64
   } deriving (Eq, Show)
 
--- | SHA-256 of the seed and the count.
+-- | Make the next ID: the SHA-256 of the seed and the count.
 nextId :: Ids -> MessageId
 nextId (Ids seed used) = MessageId (SHA256.hash (seed <> BS.pack [fromIntegral (used `shiftR` s) | s <- [56, 48 .. 0 :: Int]]))
 
--- | The next IDs, in order.
+-- | Get the next IDs, in order.
 unused :: Ids -> [MessageId]
 unused ids = nextId ids : unused ids { idsUsed = idsUsed ids + 1 }
 
-data Delivery = Pending | Sent | Delivered
+data Delivery
+  = Pending
+  | Sent
+  | Delivered
+  | Failed Text
+    -- ^ The home refused to send it, for this reason.
   deriving (Eq, Show)
 
 data Message = Message
@@ -138,23 +155,21 @@ data Message = Message
     -- ^ File name for files.
   , messageTime      :: UTCTime
   , messageDelivery  :: Delivery
-    -- ^ Always 'Delivered' for theirs.
+    -- ^ Always 'Delivered' for incoming messages.
   , messageFile      :: Maybe Attachment
   , messageCall      :: Maybe CallRecord
     -- ^ 'messageTime' is when it started ringing.
   , messageParts     :: Int
     -- ^ How many of our 'parts' the friend confirmed.
   , messageDelivered :: Maybe UTCTime
-    -- ^ When the friend got all of ours, if we know.
+    -- ^ Optional time when the friend received all message parts.
   , messageKind      :: Tox.MessageType
-  , messageRaw       :: Maybe BS.ByteString
-    -- ^ Their bytes as Tox carried them (the text is read from these).
-    -- Nothing for messages from before we kept them.
   , messageId        :: MessageId
   } deriving (Eq, Show)
 
--- | Ours until the friend has it (we send it again when they're back), or a
--- file not finished. Chats keep these in memory.
+-- | Check if a message is still in use: our message until the friend has it
+-- (we send it again when the friend is back), or an unfinished file. Chats
+-- keep these in memory.
 inUse :: Message -> Bool
 inUse m = (messageMine m && isNothing (messageFile m) && isNothing (messageCall m) && messageDelivery m /= Delivered)
   || maybe False ((`elem` [Waiting, Moving, Interrupted]) . attachmentState) (messageFile m)
@@ -164,13 +179,13 @@ data CallRecord = CallRecord
   , recordDuration :: Maybe NominalDiffTime
     -- ^ Nothing if nobody answered.
   , recordMissed   :: Bool
-    -- ^ Theirs, and we never answered.
+    -- ^ True for a call from them that we never answered.
   } deriving (Eq, Show)
 
 data Attachment = Attachment
   { attachmentSize  :: Word64
   , attachmentPath  :: FilePath
-    -- ^ Theirs gets written there as it comes in.
+    -- ^ We write a received file there as it comes in.
   , attachmentDone  :: Word64
     -- ^ Bytes sent or received so far.
   , attachmentState :: FileState
@@ -181,12 +196,12 @@ data Attachment = Attachment
 
 data FileState
   = Waiting
-    -- ^ For the friend to accept ours, or the user to accept theirs.
+    -- ^ Await acceptance from the friend (outgoing) or the user (incoming).
   | Moving
   | Complete
   | Interrupted
-    -- ^ Theirs, cut off by going offline or a restart. Resumes when the
-    -- friend offers it again.
+    -- ^ Disconnect or restart interrupted an incoming transfer. We resume it if
+    -- the friend re-offers.
   | Cancelled
     -- ^ By either side, or cut off and can't resume.
   deriving (Eq, Show)
@@ -195,35 +210,40 @@ data FileState
 data FileRef = Sending Word8 | Receiving Word8
   deriving (Eq, Ord, Show)
 
--- | Default auto-accept limit for their files.
+-- | The default auto-accept limit for their files.
 autoAccepted :: Word64
 autoAccepted = 4 * 1024 * 1024
 
--- | Picked for a chat, sent with its draft.
+-- | An item picked for a chat, sent with its draft.
 data Staged
   = StagedFile FilePath Text Word64 BS.ByteString
     -- ^ Path of our copy, name, size and a new file ID.
   | StagedPlace Double Double
   deriving (Eq, Show)
 
--- | Settings of the account, the same on all its devices.
+-- | Account-wide configuration common to all linked devices.
 data AccountSettings = AccountSettings
   { settingAutoAccept :: Word64
     -- ^ Accept their files up to this size without asking (0 = never).
-  , settingFormatsOff :: Set Text
-    -- ^ Formats not to read (those messages show as Tox carried them).
+  , settingTyping     :: Bool
+    -- ^ Tell friends when we're typing, and show when they are.
   } deriving (Eq, Show)
 
 -- | Settings of this device only. Changes apply when Tox restarts.
 data DeviceSettings = DeviceSettings
-  { settingUdp   :: Bool
-  , settingIpv6  :: Bool
-  , settingLan   :: Bool
-  , settingStay  :: Bool
+  { settingUdp     :: Bool
+  , settingIpv6    :: Bool
+  , settingLan     :: Bool
+  , settingStay    :: Bool
     -- ^ Stay online while the app is closed, and start on boot.
-  , settingProxy :: Maybe Tox.Proxy
+  , settingProxy   :: Maybe Tox.Proxy
     -- ^ For TCP relays. UDP and local discovery are off with a proxy.
+  , settingToxcore :: Toxcore
   } deriving (Eq, Show)
+
+-- | The Tox library a device runs.
+data Toxcore = HsToxcore | CToxcore
+  deriving (Eq, Show, Enum, Bounded)
 
 data Contact = Contact
   { contactName          :: Maybe Text
@@ -241,6 +261,8 @@ data Contact = Contact
     -- ^ Hash of their avatar in 'clientAvatars'.
   , contactPictures      :: Maybe Text
     -- ^ Picture format we send them, if not as they are.
+  , contactHideAfterZero :: Bool
+    -- ^ Replace text after a zero byte with a byte count.
   , contactEarlier       :: Bool
     -- ^ The store has messages before these.
   } deriving (Eq, Show)
@@ -262,7 +284,7 @@ mutedBy now = \case
 newtype GroupId = GroupId Text
   deriving (Eq, Ord, Show)
 
--- | Key in hex, as used in that group.
+-- | A group member. The key is in hex, as used in that group.
 data Member = Member
   { memberKey  :: Text
   , memberName :: Text
@@ -283,7 +305,7 @@ data GroupPhase
 data GroupKind = NgcGroup | TextConference | AudioConference
   deriving (Eq, Show)
 
--- | Keyed by the chat ID, or the conference ID.
+-- | A group or conference, keyed by the chat ID or the conference ID.
 data Group = Group
   { groupName     :: Text
   , groupKind     :: GroupKind
@@ -298,6 +320,8 @@ data Group = Group
   , groupMute     :: Maybe Mute
   , groupMentions :: Bool
     -- ^ Notify about messages naming us while muted (on by default).
+  , groupPictures :: Maybe Text
+    -- ^ Picture format we send in, if not as they are.
   , groupTopic    :: Text
   , groupMayTopic :: Bool
     -- ^ Whether Tox would take a topic from us. Not saved.
@@ -313,7 +337,7 @@ data Group = Group
   , groupSettings :: Maybe Tox.GroupSettings
     -- ^ Founder's settings. Not saved.
   , groupRelayBot :: Maybe Text
-    -- ^ Key of the bot whose messages show under the names it relays.
+    -- ^ Relay bot public key; display bot messages under each relayed name.
   , groupEarlier  :: Bool
     -- ^ The store has entries before these.
   } deriving (Eq, Show)
@@ -321,7 +345,7 @@ data Group = Group
 newGroup :: Text -> GroupKind -> GroupPhase -> Group
 newGroup name kind phase = Group
   { groupName = name, groupKind = kind, groupPhase = phase, groupEntries = [], groupUnread = 0
-  , groupMembers = Map.empty, groupSaved = Nothing, groupMute = Nothing, groupMentions = True, groupTopic = ""
+  , groupMembers = Map.empty, groupSaved = Nothing, groupMute = Nothing, groupMentions = True, groupPictures = Nothing, groupTopic = ""
   , groupMayTopic = False, groupSince = Nothing, groupRoles = Map.empty, groupStatuses = Map.empty, groupSelfRole = Nothing
   , groupSettings = Nothing, groupRelayBot = Nothing, groupEarlier = False }
 
@@ -345,28 +369,82 @@ data GroupEntry = GroupEntry
   , entryId   :: MessageId
   } deriving (Eq, Show)
 
--- | Ours until it went (we send it again once in the group).
+-- | Check if an entry is still in use: our message until it went out (we send
+-- it again once in the group).
 entryInUse :: GroupEntry -> Bool
 entryInUse e = case entryWhat e of
-  Said Nothing _ _ Pending -> True
-  PrivateTo _ _ _ Pending  -> True
-  _                        -> False
+  Said Nothing _ _ Pending _ -> True
+  PrivateTo _ _ _ Pending    -> True
+  _                          -> False
+
+-- | Get the text of a group message, to reply to, copy or forward.
+entryText :: GroupEntry -> Maybe Text
+entryText e = case entryWhat e of
+  Said _ _ body _ _    -> Just (shownText False body)
+  PrivateFrom _ _ body -> Just (shownText False body)
+  PrivateTo _ _ body _ -> Just (shownText False body)
+  _                    -> Nothing
 
 data Happening
-  = Said (Maybe Member) Tox.MessageType Text Delivery
-    -- ^ Nothing for ours. Ours only go 'Pending' to 'Sent' (groups confirm
-    -- nothing).
+  = Said (Maybe Member) Tox.MessageType Text Delivery (Maybe Word32)
+    -- ^ Nothing means we sent the message. Outgoing messages only change from
+    -- 'Pending' to 'Sent' (groups never confirm). The optional Tox message ID
+    -- supports history sync.
   | PrivateFrom Member Tox.MessageType Text
   | PrivateTo Member Tox.MessageType Text Delivery
   | Moderated (Maybe Member) (Maybe Member) Tox.Moderation
-    -- ^ Who did it to whom. Nothing means us.
+    -- ^ Actor and target member. Nothing means us.
   | Arrived Member
   | Departed Member
   | TopicSet (Maybe Member) Text
-    -- ^ Nothing for ours.
+    -- ^ Nothing means us.
   | Noted Text
     -- ^ From a linked account's home.
+  | SharedFile (Maybe Member) GroupFile (Maybe Word32)
+    -- ^ A file shared in the group (Nothing means us) and the announcement Tox
+    -- message ID.
   deriving (Eq, Show)
+
+-- | Get the member name, or the start of the key.
+memberLabel :: Member -> Text
+memberLabel m
+  | not (Text.null (memberName m)) = memberName m
+  | not (Text.null (memberKey m)) = Text.take 8 (memberKey m)
+  | otherwise = "Someone"
+
+-- | Format a non-message group event as a notice line (joins, leaves, topic
+-- changes, and moderation).
+noticeText :: Happening -> Maybe Text
+noticeText = \case
+  Arrived who -> Just (memberLabel who <> " joined")
+  Departed who -> Just (memberLabel who <> " left")
+  TopicSet who topic -> Just (maybe "You" memberLabel who <> " set the topic: " <> topic)
+  Noted t -> Just t
+  Moderated by whom m -> Just $ maybe "You" memberLabel by <> case m of
+    Tox.ModKick      -> " removed " <> target
+    Tox.ModModerator -> " made " <> target <> " a moderator"
+    Tox.ModUser      -> " made " <> target <> " a member who can speak"
+    Tox.ModObserver  -> " made " <> target <> " an observer"
+    where target = maybe "you" memberLabel whom
+  _ -> Nothing
+
+-- | A file shared in a group. We only download it when asked to.
+data GroupFile = GroupFile
+  { groupFileId    :: BS.ByteString
+    -- ^ The SHA1 of its info.
+  , groupFileInfo  :: Maybe Info
+    -- ^ Set once the info came. We keep it to download the file after a
+    -- restart.
+  , groupFileData  :: Maybe Attachment
+    -- ^ Once its info came. 'Waiting' until we download it.
+  , groupFileRate  :: Double
+    -- ^ Download rate in bytes a second, while downloading.
+  , groupFileLabel :: Maybe Text
+    -- ^ Its name where no info gives one: a file that a linked device sent.
+  } deriving (Eq, Show)
+
+groupFileName :: GroupFile -> Maybe Text
+groupFileName f = (Text.decodeUtf8Lenient . Info.name <$> groupFileInfo f) <|> groupFileLabel f
 
 data Invite = Invite
   { inviteKind     :: GroupKind
@@ -375,7 +453,7 @@ data Invite = Invite
   , inviteData     :: BS.ByteString
     -- ^ As Tox gave it (we need it to accept).
   , inviteAnswered :: Maybe Text
-    -- ^ Accepted, with the password, until the friend is online.
+    -- ^ We accepted with this password until the friend connects.
   } deriving (Eq, Show)
 
 -- | Private groups are joined by invite, public ones also by chat ID.
@@ -386,7 +464,7 @@ data Founding = PrivateGroup | PublicGroup | NewConference
 groupMuted :: UTCTime -> Group -> Bool
 groupMuted now = mutedBy now . groupMute
 
--- | Whether the text has the name as a whole word, ignoring case. Words are
+-- | Check if the text has the name as a whole word, ignoring case. Words are
 -- letters, digits and underscores.
 mentions :: Text -> Text -> Bool
 mentions name text
@@ -399,7 +477,7 @@ mentions name text
       && not (wordy (Text.take 1 (Text.drop (Text.length needle) rest)))
     wordy = Text.any (\c -> isAlphaNum c || c == '_')
 
--- | Our name in groups (Tox takes no empty one).
+-- | Get our name in groups (Tox takes no empty one).
 groupNick :: Profile -> Text
 groupNick p = if Text.null (Text.strip (profileNickname p)) then "Tox User" else profileNickname p
 
@@ -408,6 +486,8 @@ data Profile = Profile
   , profileStatus   :: Text
   , profileAway     :: Tox.UserStatus
   , profileToxId    :: Text
+  , profileAvatar   :: Maybe BS.ByteString
+    -- ^ Hash of our avatar.
   } deriving (Eq, Show)
 
 -- | Database ID of an account.
@@ -425,7 +505,7 @@ data Account = Account
 data Connection = Offline | ViaTcp | ViaUdp
   deriving (Eq, Ord, Show)
 
--- | There's at most 1.
+-- | The current call. There's at most one.
 data Call = Call
   { callContact   :: ContactId
   , callPhase     :: CallPhase
@@ -444,7 +524,9 @@ data Call = Call
     -- ^ Chat entry, added at the start so it's still there if the app stops
     -- during the call.
   , callVia       :: Maybe ContactId
-    -- ^ Linked account's home, which relays the audio and video.
+    -- ^ Account home contact for audio and video relay.
+  , callDevice    :: Maybe ContactId
+    -- ^ The active linked device we relay this call to.
   } deriving (Eq, Show)
 
 callTarget :: Call -> ContactId
@@ -452,7 +534,7 @@ callTarget c = fromMaybe (callContact c) (callVia c)
 
 newCall :: ContactId -> CallPhase -> UTCTime -> Bool -> Call
 newCall cid phase time video =
-  Call cid phase time (phase == Calling) video False False False Clear Nothing Nothing
+  Call cid phase time (phase == Calling) video False False False Clear Nothing Nothing Nothing
 
 data CallPhase
   = Calling
@@ -461,24 +543,41 @@ data CallPhase
   | Talking UTCTime
   deriving (Eq, Show)
 
--- | If both ends call at once, Tox fails both calls. The end with the higher
--- key calls again and the other answers that (as other clients do).
+-- | If both peers call at once, Tox fails both calls. The peer with the higher
+-- key retries and the other answers (like other clients).
 data Glare
   = Clear
   | Glared UTCTime
   | Settling
-    -- ^ Called again or answered, so another failure ends it.
+    -- ^ We retried or answered; another failure ends the call.
   deriving (Eq, Show)
 
--- | How long the end calling again waits for the first call to go away, and
--- how long the other waits for the new call.
+-- | Delay before redialling after glare and timeout while the other peer awaits
+-- the new call.
 glareDelay, glareWait :: NominalDiffTime
 glareDelay = 2
 glareWait = 8
 
--- | How long Tox takes to meet the peers already in a group after joining.
+-- | Grace period after joining a group while Tox discovers existing peers.
 meeting :: NominalDiffTime
 meeting = 15
 
 ringTimeout :: NominalDiffTime
 ringTimeout = 60
+
+-- | Escape zero bytes as @\\0@ because UI labels stop at zero bytes. If the
+-- flag is True, replace trailing data after the first zero byte with a byte
+-- count: @hi\\0[12 bytes]@.
+shownText :: Bool -> Text -> Text
+shownText hide text = case Text.breakOn "\0" text of
+  (before, zero) | hide, not (Text.null zero) ->
+    before <> "\\0[" <> Text.pack (show (BS.length (Text.encodeUtf8 (Text.drop 1 zero)))) <> " bytes]"
+  _ -> Text.replace "\0" "\\0" text
+
+-- | Format a contact message using 'contactHideAfterZero'.
+shownMessage :: Contact -> Message -> Text
+shownMessage contact = shownText (contactHideAfterZero contact) . messageText
+
+-- | Idle timeout after the last keystroke before clearing the typing indicator.
+typingPause :: NominalDiffTime
+typingPause = 3

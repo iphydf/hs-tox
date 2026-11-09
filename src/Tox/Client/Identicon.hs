@@ -1,5 +1,6 @@
--- | Identicons as other Tox clients draw them, so a contact looks the same
--- everywhere: blocks of 2 colours from the key's SHA-256, mirrored.
+{-# LANGUAGE StrictData #-}
+-- | Generate symmetric 2-colour block identicons from a key SHA-256 hash to
+-- match other Tox clients.
 module Tox.Client.Identicon
   ( Identicon (..)
   , identicon
@@ -41,14 +42,14 @@ identicon key = Identicon
     (rest, second) = BS.splitAt (BS.length afterFirst - 6) afterFirst
     mirrored col = abs (col * 2 - (rows - 1)) `div` 2
 
--- | 6 hash bytes give the hue. The second colour is lighter.
+-- | Get a colour: 6 hash bytes give the hue. The second colour is lighter.
 colour :: Int -> BS.ByteString -> Rgb
 colour index bytes = hsl hue 0.5 (fromIntegral index / 2 + 0.3)
   where
     value = BS.foldl' (\n b -> n * 256 + fromIntegral b) 0 bytes :: Integer
     hue = fromIntegral value / 0xffffffffffff * 360
 
--- | Same as Flutter's HSLColor.toColor.
+-- | Convert HSL to RGB, like Flutter's @HSLColor.toColor@.
 hsl :: Double -> Double -> Double -> Rgb
 hsl hue saturation lightness = (channel r, channel g, channel b)
   where
@@ -65,7 +66,7 @@ hsl hue saturation lightness = (channel r, channel g, channel b)
     channel :: Double -> Word8
     channel c = floor ((c + match) * 255 + 0.5)
 
--- | Square PNG of @size@ pixels, rounded down to whole blocks.
+-- | Draw a square PNG of @size@ pixels, rounded down to whole blocks.
 identiconPng :: Int -> Identicon -> BS.ByteString
 identiconPng size (Identicon (one, two) blocks) =
   png side side $ \x y ->

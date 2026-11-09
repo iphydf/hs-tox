@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+
+# Copies the view and home cases of the sync conformance cases from an
+# rs-toxcore-c checkout, by default the one next to hs-tox, into
+# test/conformance.
+
+set -euo pipefail
+
+TOX="$(dirname "$0")/.."
+SOURCE="${1:-$TOX/../rs-toxcore-c}"
+
+cp "$SOURCE"/sync/conformance/{view.json,view_random.json,home.json,device.json,README.md} "$TOX"/test/conformance/
