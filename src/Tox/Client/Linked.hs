@@ -1,5 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
--- | Profile whose account runs on another device (its home). We keep a
+{-# LANGUAGE StrictData        #-}
+-- | A profile whose account runs on another device (its home). We keep a
 -- replica in sync over Tox. Screens are derived from its events, and what
 -- the user does becomes events.
 module Tox.Client.Linked
@@ -21,6 +22,7 @@ module Tox.Client.Linked
   , noBlob
   , callAction
   , author
+  , older
   , eventTime
   , fromMillis
   , toMillis
@@ -40,8 +42,9 @@ import qualified Data.Text.Encoding     as Text
 import           Data.Time              (UTCTime)
 import           Data.Time.Clock.POSIX  (posixSecondsToUTCTime,
                                          utcTimeToPOSIXSeconds)
+import           Data.Word              (Word64)
 
-import           Tox.Sync.Account       (AccountState, accountOf)
+import           Tox.Sync.Account       (AccountState, accountOf, applyEvent)
 import qualified Tox.Sync.Event         as Event
 import           Tox.Sync.Event         (Content, Event)
 import           Tox.Sync.Fact          (Facts)
@@ -50,8 +53,10 @@ import           Tox.Sync.Id
 import           Tox.Sync.Protocol      (CallAction, SessionMessage (..),
                                          decodeMessage, encodeMessage, hello)
 import qualified Tox.Sync.Replica       as Replica
-import           Tox.Sync.Store         (EventStore, allHeads, eventBytes,
-                                         storedIds)
+import           Tox.Sync.Store         (EventStore, allHeads, storeGraphs,
+                                         storedByteCount, storedCount)
+
+import           Tox.Client.Thread      (Thread, threadAdded, threadIn)
 
 data Linked = Linked
   { linkedHome     :: Text
@@ -73,6 +78,11 @@ data Linked = Linked
   , linkedTraffic  :: Map Text Int
     -- ^ Sync messages by direction and kind since the app started, to see a
     -- loop.
+  , linkedThreads  :: Map GraphId Thread
+    -- ^ The thread of each graph, updated as events arrive.
+  , linkedFrom     :: Map GraphId (Maybe (Word64, Int64, EventId), Int)
+    -- ^ The oldest entry shown in the open chat (Nothing for the newest
+    -- page), and how many older entries we still need to show.
   }
 
 -- | Compares heads, not events (events never change, so same heads means
@@ -99,13 +109,17 @@ newLinked home pairing since device store = Linked
   , linkedLooked = Set.empty
   , linkedHave = Map.empty
   , linkedTraffic = Map.empty
+  , linkedThreads = Map.fromList [(g, threadIn g kept) | g <- storeGraphs kept]
+  , linkedFrom = Map.empty
   }
-  where replica = Replica.newReplica device (homeKeyOf home) store
+  where
+    replica = Replica.newReplica device (homeKeyOf home) store
+    kept = Replica.replicaStore replica
 
 homeKeyOf :: Text -> PublicKey
 homeKeyOf = PublicKey . fromRight BS.empty . Base16.decode . Text.encodeUtf8 . Text.take 64
 
--- | Also the account's key (the home runs it on Tox).
+-- | The home's key, which is also the account's (the home runs it on Tox).
 homeKey :: Linked -> PublicKey
 homeKey = homeKeyOf . linkedHome
 
@@ -155,8 +169,8 @@ counted direction message = Map.insertWith (+) (direction <> " " <> Text.pack (t
 -- | What it holds and has sent, for the debug screen.
 linkedHolds :: Linked -> [(Text, Int)]
 linkedHolds l =
-  [ ("sync events", Set.size (storedIds store))
-  , ("sync event bytes", sum [ maybe 0 BS.length (eventBytes i store) | i <- Set.toList (storedIds store) ])
+  [ ("sync events", storedCount store)
+  , ("sync event bytes", storedByteCount store)
   , ("sync blobs wanted", Set.size (linkedWanted l))
   , ("sync blobs missing", Set.size (linkedMissing l))
   , ("sync blobs looked for", Set.size (linkedLooked l))
@@ -183,14 +197,28 @@ callAction friend = Frame.frames . encodeMessage . Call friend
 noBlob :: BlobId -> [BS.ByteString]
 noBlob = Frame.frames . encodeMessage . NoBlob
 
--- | New event by us, with the packets for the home.
+-- | A new event by us, with the packets for the home.
 author :: GraphId -> UTCTime -> Content -> Linked -> (EventId, [BS.ByteString], Linked)
 author graph time content l = (i, concatMap (Frame.frames . encodeMessage) pushed, refreshed l { linkedReplica = replica })
   where (i, _, pushed, replica) = Replica.author graph (toMillis time) content (linkedReplica l)
 
+-- | Asks the home for the page before the oldest events we have of a
+-- conversation.
+older :: GraphId -> Linked -> [BS.ByteString]
+older g = concatMap (Frame.frames . encodeMessage) . Replica.older g . linkedReplica
+
+-- | Update the threads and the account after the store changed. New events
+-- usually come after all the events we had, so we only add those.
 refreshed :: Linked -> Linked
-refreshed l = l { linkedAccount = accountOf (Replica.replicaAccount replica) (Replica.replicaStore replica) }
-  where replica = linkedReplica l
+refreshed l = l { linkedThreads = fst <$> stepped, linkedAccount = account }
+  where
+    store = Replica.replicaStore (linkedReplica l)
+    g = Replica.replicaAccount (linkedReplica l)
+    stepped = Map.fromList
+      [(h, maybe (threadIn h store, Nothing) (threadAdded store) (Map.lookup h (linkedThreads l))) | h <- storeGraphs store]
+    account = case Map.lookup g stepped of
+      Just (_, Just new) -> foldl (\s (i, e) -> applyEvent i (Event.eventContent e) s) (linkedAccount l) new
+      _                  -> accountOf g store
 
 eventTime :: Event -> UTCTime
 eventTime = fromMillis . Event.eventTime
