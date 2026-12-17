@@ -1,0 +1,36 @@
+-- Project file for wasm32-wasi-cabal (inside shell.nix), using the local
+-- workspace checkouts.
+packages:
+  .
+  ..
+  ../../../../hs-msgpack-arbitrary
+  ../../../../hs-msgpack-binary
+  ../../../../hs-msgpack-types
+  ../../../../hs-schema
+  ../../..
+  ../../../../hs-toxav
+  ../../../../hs-toxcore
+  ../../../../hs-toxsync
+  ../../../../third_party/hatter
+  ../../../../third_party/hatter/browser
+
+package toxcore
+  flags: +library-only
+
+-- Use the boot libraries shipped with GHC, since we can't rebuild replacements
+-- for them.
+constraints:
+  bytestring installed,
+  containers installed,
+  directory installed,
+  filepath installed,
+  process installed,
+  text installed,
+  time installed,
+  unix installed
+
+-- Version 2.1.3 (the latest for both) doesn't allow containers 0.8 from
+-- GHC 9.14 yet.
+allow-newer:
+  lens-family:containers,
+  lens-family-core:containers

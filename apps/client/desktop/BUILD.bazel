@@ -1,0 +1,29 @@
+load("//third_party/haskell:qt.bzl", "qt_haskell_binary")
+
+qt_haskell_binary(
+    name = "htox",
+    srcs = ["Main.hs"],
+    data = ["//hs-tox/apps/client:drawables"],
+    data_dir = "../platform/res/drawable",
+    ghcopts = [
+        "-threaded",
+        "-no-hs-main",
+        "-Wno-missed-extra-shared-lib",
+    ],
+    tags = [
+        "haskell",
+        "no-cross",
+        "qt",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//hs-tox",
+        "//hs-tox:tox-hs",
+        "//hs-tox/apps/client:htox",
+        "//hs-tox/c",
+        "//hs-tox/lean",
+        "//third_party/haskell:base",
+        "//third_party/hatter",
+        "//third_party/hatter/desktop:hatter-desktop",
+    ],
+)

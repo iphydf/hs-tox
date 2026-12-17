@@ -1,0 +1,125 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_haskell//haskell:defs.bzl", "haskell_library", "haskell_test")
+
+filegroup(
+    name = "drawables",
+    srcs = glob(["platform/res/drawable/*.xml"]),
+    visibility = ["//hs-tox/apps/client:__subpackages__"],
+)
+
+cc_library(
+    name = "web_push",
+    srcs = ["cbits/web_push.c"],
+    tags = ["no-cross"],
+    deps = ["@openssl//:crypto"],
+)
+
+haskell_library(
+    name = "htox",
+    srcs = glob(["src/**/*.hs"]),
+    ghcopts = ["-j4"],
+    src_strip_prefix = "src",
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    version = "0.1.0",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":web_push",
+        "//hs-tox",
+        "//hs-tox:tox-interface",
+        "//hs-toxav",
+        "//hs-toxcore:tox-application",
+        "//hs-toxcore:tox-crypto",
+        "//hs-toxcore:tox-network",
+        "//hs-toxsync",
+        "//third_party/haskell:base",
+        "//third_party/haskell:base16-bytestring",
+        "//third_party/haskell:base64-bytestring",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:containers",
+        "//third_party/haskell:directory",
+        "//third_party/haskell:filepath",
+        "//third_party/haskell:saltine",
+        "//third_party/haskell:sqlite-simple",
+        "//third_party/haskell:stm",
+        "//third_party/haskell:text",
+        "//third_party/haskell:time",
+        "//third_party/haskell:unix",
+        "//third_party/haskell:vector",
+        "//third_party/hatter",
+    ],
+)
+
+# Sample data of the tests, also for screenshots.
+haskell_library(
+    name = "sample",
+    srcs = [
+        "test/HTox/Sample.hs",
+        "test/HTox/Taps.hs",
+    ],
+    src_strip_prefix = "test",
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    version = "0.1.0",
+    visibility = ["//hs-tox/apps/client:__subpackages__"],
+    deps = [
+        ":htox",
+        "//hs-tox",
+        "//hs-tox:tox-interface",
+        "//hs-toxav",
+        "//hs-toxcore:tox-network",
+        "//third_party/haskell:base",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:containers",
+        "//third_party/haskell:text",
+        "//third_party/haskell:time",
+        "//third_party/hatter",
+    ],
+)
+
+haskell_test(
+    name = "testsuite",
+    size = "enormous",
+    srcs = glob(["test/**/*.hs"]),
+    ghcopts = ["-threaded"],
+    main_file = "test/testsuite.hs",
+    src_strip_prefix = "test",
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    deps = [
+        ":htox",
+        "//hs-tox",
+        "//hs-tox:tox-hs",
+        "//hs-tox:tox-interface",
+        "//hs-tox:tox-people",
+        "//hs-toxav",
+        "//hs-toxcore:tox-application",
+        "//hs-toxcore:tox-core",
+        "//hs-toxcore:tox-crypto",
+        "//hs-toxcore:tox-network",
+        "//hs-toxcore:tox-persistence",
+        "//hs-toxsync",
+        "//third_party/haskell:QuickCheck",
+        "//third_party/haskell:base",
+        "//third_party/haskell:base16-bytestring",
+        "//third_party/haskell:binary",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:containers",
+        "//third_party/haskell:directory",
+        "//third_party/haskell:filepath",
+        "//third_party/haskell:hspec",
+        "//third_party/haskell:saltine",
+        "//third_party/haskell:sqlite-simple",
+        "//third_party/haskell:text",
+        "//third_party/haskell:time",
+        "//third_party/haskell:unix",
+        "//third_party/haskell:vector",
+        "//third_party/hatter",
+    ],
+)

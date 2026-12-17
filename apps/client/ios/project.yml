@@ -1,0 +1,77 @@
+# XcodeGen makes the Xcode project from this file. ios/build.sh copies the
+# sources and icons here.
+name: hTox
+include: hatter.yml
+options:
+  deploymentTarget:
+    iOS: "15.0"
+
+targets:
+  hTox:
+    type: application
+    platform: iOS
+    sources:
+      - Hatter
+      - Assets.xcassets
+    dependencies:
+      - target: PushExtension
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: hTox
+        CFBundleShortVersionString: &version "0.1.0"
+        CFBundleVersion: &build "1"
+        # As on Android, with less address space (-xr) because iOS allows less.
+        HatterRtsOptions: "-N4 -qn2 --nonmoving-gc -T -xr4G"
+        # This relay forwards pushes from homes to Apple.
+        HatterPushRelay: "https://push.toktok.ltd"
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: "For taking and sending photos, and for video calls."
+        NSLocalNetworkUsageDescription: "For finding and talking to friends on your network."
+        NSLocationWhenInUseUsageDescription: "For sending your location to friends."
+        NSMicrophoneUsageDescription: "For calls."
+        NSPhotoLibraryAddUsageDescription: "For saving pictures from chats."
+        # Calls go on while hTox is in the background.
+        UIBackgroundModes: [audio]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations: {}
+        # Without this, iOS runs the app in a letterbox.
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      groups: [hatter]
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: chat.tox.hstox
+        CODE_SIGN_ENTITLEMENTS: hTox.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+
+  # This decrypts pushes while hTox is closed.
+  PushExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - PushExtension
+    info:
+      path: PushExtension-Info.plist
+      properties:
+        CFBundleDisplayName: hTox
+        CFBundleShortVersionString: *version
+        CFBundleVersion: *build
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        # Hatter finds the Keychain group of the extension by this name. It must be
+        # the bundle ID of the app with .push at the end.
+        PRODUCT_BUNDLE_IDENTIFIER: chat.tox.hstox.push
+        TARGETED_DEVICE_FAMILY: "1,2"

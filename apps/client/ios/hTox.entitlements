@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Whoever signs hTox must set this to the value from their profile. -->
+    <key>aps-environment</key>
+    <string>development</string>
+    <!-- The group of the app must be the first one, because iOS uses it for new
+    items. The extension must not be able to read the database key. Its own group
+    is the second one. -->
+    <key>keychain-access-groups</key>
+    <array>
+        <string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+        <string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER).push</string>
+    </array>
+</dict>
+</plist>
