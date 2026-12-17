@@ -15,8 +15,6 @@ module Tox.Client.Update
   , threadInMemory
   , asThreadRead
   , accountInMemory
-  , GroupFiles (..)
-  , groupFiles
   , drafted
   , memberByKey
   , replied
@@ -208,6 +206,8 @@ data Event
   | Typing ContactId UTCTime
     -- ^ User typed in a friend chat.
   | SetDevice DeviceSettings
+  | Describe Sync.Description
+    -- ^ Self-description of this device, for the other devices of the account.
   | AddFriend Text Text
     -- ^ Tox ID and message.
   | AcceptRequest ContactId
@@ -308,24 +308,6 @@ data Viewing = Viewing
     -- ^ Local device name shown to other linked devices. The user can rename
     -- it.
   } deriving (Eq, Show)
-
--- | Whether the profile can share files in groups. A linked profile asks the
--- home to, but only a home that announces refusals. Older homes drop the file
--- and every later event of the device in that chat.
-data GroupFiles
-  = SharesGroupFiles
-  | HomeNotHeardFrom
-    -- ^ No hello came from the home since the start.
-  | HomeTakesNoFiles
-  deriving (Eq, Show)
-
-groupFiles :: Client -> GroupFiles
-groupFiles client = case Replica.replicaFeatures . Linked.linkedReplica <$> clientLinked client of
-  Nothing -> SharesGroupFiles
-  Just features | features == mempty -> HomeNotHeardFrom
-  Just features
-    | Protocol.refuses features -> SharesGroupFiles
-    | otherwise -> HomeTakesNoFiles
 
 update :: Viewing -> Event -> Client -> (Client, [Command])
 update viewing event client = case (clientLinked client, clientHome client) of
@@ -528,6 +510,7 @@ ownUpdate viewing event client = case event of
     | typing && settingTyping (clientAccount client) -> only client { clientTyping = Set.insert cid (clientTyping client) }
     | otherwise -> only client { clientTyping = Set.delete cid (clientTyping client) }
   SetDevice device -> only client { clientDevice = device }
+  Describe d -> only client { clientDescription = Just d }
   SetDraft (FriendChat cid) draft ->
     let drafted' = client { clientDrafts = Map.insert cid draft (clientDrafts client) }
     in if Text.null (Text.strip draft) then stopTyping cid (only drafted') else only drafted'
@@ -1603,11 +1586,7 @@ linkedUpdate l viewing event client = case event of
   Requested {} -> only client
   AddFailed {} -> only client
   Invited {} -> only client
-  -- See 'groupFiles'. Hide unsupported group files because nothing can send
-  -- them.
-  WroteGroupFile gid _ path name size
-    | groupFiles client == SharesGroupFiles -> (client, [ShareFile (GroupChat gid) path name size])
-    | otherwise -> only client
+  WroteGroupFile gid _ path name size -> (client, [ShareFile (GroupChat gid) path name size])
   FileShared chat time name size blob path | Just g <- graphOf chat ->
     let (l', packets) = authored g time (Sync.File (senderIn g) Nothing name size False (Sync.Since (Just (Sync.BlobId blob)))) l
     in linked (Linked.blobHere (Sync.BlobId blob) path l') client packets
@@ -1757,10 +1736,11 @@ readToEnd :: Viewing -> Linked -> Client -> [BS.ByteString] -> (Client, [Command
 readToEnd viewing l0 client0 packets = case unreadEnd of
   Just (g, i, rank) ->
     let (l', more) = authored (Sync.accountGraph (Linked.accountKey l)) (linkedClock l) (Sync.ReadUpTo g i rank) l
-    in (linkedView viewing l' client { clientLinked = Just l' }, send (packets ++ more) ++ fetches)
-  Nothing -> (client, send packets ++ fetches)
+    in (linkedView viewing l' client { clientLinked = Just l' }, send (packets ++ described ++ more) ++ fetches)
+  Nothing -> (client, send (packets ++ described) ++ fetches)
   where
-    (l, fetches) = fetching l0 client0
+    (fetched, fetches) = fetching l0 client0
+    (l, described) = describing client0 fetched
     client = client0 { clientLinked = Just l }
     home = ContactId (Text.toUpper (Text.take 64 (linkedHomeAddress l)))
     send ps = [SendSync home ps | not (null ps)]
@@ -1852,6 +1832,21 @@ avatarBlobs l = nub [blob | (_, Sync.Avatar (Just (Sync.BlobId blob))) <- Sync.a
 authored :: Sync.GraphId -> UTCTime -> Sync.Content -> Linked -> (Linked, [BS.ByteString])
 authored g time content l = (l', packets)
   where (_, packets, l') = Linked.author g time content l
+
+-- | Describe this device to the account if the account says otherwise. We wait
+-- until we caught up and the account is current, or we would describe ourselves
+-- again before it shows the last description.
+describing :: Client -> Linked -> (Linked, [BS.ByteString])
+describing client l = case clientDescription client of
+  Just d@(Sync.Description app host os)
+    | Replica.caughtUp replica
+    , not (Linked.linkedFolding l || Linked.linkedRefold l)
+    , Map.lookup device (Sync.accountDescriptions (Linked.accountState l)) /= Just d ->
+        authored (Sync.accountGraph (Linked.accountKey l)) (linkedClock l) (Sync.DeviceInfo device app host os) l
+  _ -> (l, [])
+  where
+    replica = Linked.linkedReplica l
+    device = Replica.replicaDevice replica
 
 linkedHomeAddress :: Linked -> Text
 linkedHomeAddress = Linked.linkedHome

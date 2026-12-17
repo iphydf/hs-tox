@@ -176,6 +176,9 @@ record paging taken h0 old client = Recorded
              ++ [Sync.Address a | Just a <- [unhex' (profileToxId profile)], BS.length a == 38]
       , not (has Sync.AccountSubject v h) ]
       ++ avatarWrite Sync.AccountSubject (profileAvatar profile) h
+      ++ [ (accountG, Sync.DeviceInfo account app host os)
+         | Just d@(Sync.Description app host os) <- [clientDescription client]
+         , Map.lookup account (Sync.accountDescriptions (state' h)) /= Just d ]
     friendWrites h =
       [ (accountG, c)
       | (_, pk, contact) <- friends

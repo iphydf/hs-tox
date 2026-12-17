@@ -242,23 +242,18 @@ spec = do
     [c | c@Sync.SendPrivately {} <- sent (snd (run (looking chat) privately client))]
       `shouldBe` [Sync.SendPrivately bobKey "" "hi Bob" Sync.Normal]
 
-  it "shares a file in a group through a home that says what it can't do" $ do
+  it "shares a file in a group through the home, which may refuse it" $ do
     let lab = Sync.GroupChat (BS.replicate 32 0x33)
         events = writtenAt (at 5 10 3)
           [ (account, Sync.FactContent (Sync.ChatSubject lab) (Sync.Joined True))
           , (account, Sync.FactContent (Sync.ChatSubject lab) (Sync.Name "Lab")) ]
-        older = fst (run unseen (fromHome (Sync.Events events)) synced)
-        newer = fst (run unseen (fromHome Sync.homeHello) older)
+        client = fst (run unseen (fromHome (Sync.Events events)) synced)
         gid = GroupId (Text.replicate 32 "33")
         chat = GroupChat gid
         files c = [ (entryId e, groupFileName f, attachmentState <$> groupFileData f)
                   | e@(GroupEntry _ (SharedFile Nothing f _) _) <- maybe [] groupEntries (Map.lookup gid (clientGroups c)) ]
         writing = [WroteGroupFile gid time' "/sent/cat.png" "cat.png" 1000]
-    map groupFiles [initialClient, linked, older, newer] `shouldBe` [SharesGroupFiles, HomeNotHeardFrom, HomeTakesNoFiles, SharesGroupFiles]
-    -- Skip sending because an older home drops the file and later device
-    -- events.
-    snd (run (looking chat) writing older) `shouldBe` []
-    let (asked, commands) = run (looking chat) writing newer
+    let (asked, commands) = run (looking chat) writing client
     [c | c@ShareFile {} <- commands] `shouldBe` [ShareFile chat "/sent/cat.png" "cat.png" 1000]
     let (shared, toTheHome) = run (looking chat) [FileShared chat time' "cat.png" 1000 (BS.replicate 32 0x77) "/sent/cat.png"] asked
     [name | Sync.File _ _ name 1000 False (Sync.Since (Just _)) <- sent toTheHome] `shouldBe` ["cat.png"]
@@ -380,6 +375,15 @@ spec = do
     named said `shouldBe` ["Kitchen tablet"]
     named (snd (step (Started "") renamed)) `shouldBe` ["Kitchen tablet"]
     named (snd (step (NameDevice "") renamed)) `shouldBe` ["Lab phone"]
+
+  it "describes its device to the home, once it caught up" $ do
+    let me = Sync.Description "hTox" "Lab phone" "Android 14"
+        (described, _) = step (Describe me) linked
+        told messages = [ Sync.Description app host os
+                        | Sync.DeviceInfo _ app host os <- sent (snd (run unseen messages described)) ]
+    told [] `shouldBe` []
+    -- A home starts a session with Hello and Summary.
+    told (fromHome (Sync.Hello Sync.protocolVersion Sync.accountSync) ++ fromHome (Sync.Summary [])) `shouldBe` [me]
 
   it "pages back through a chat from the home, as far as it goes" $ do
     let said = writtenByHome $ (account, at 5 10 0, Sync.WantFriend bobKey Nothing (Sync.Since Nothing))

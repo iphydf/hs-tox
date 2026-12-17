@@ -2,7 +2,7 @@
 
 A Tox client without its UI, on hs-toxcore, hs-toxav and hs-toxsync: chats,
 contacts, files, avatars, calls, export and import, and the devices of an
-account. hTox is this with a UI.
+account. hTox, in `apps/client`, is this with a UI.
 
 `Tox.Client.Update` applies events to client state and returns Tox commands as
 pure functions. `Tox.Client.Network` drives Tox and plays call audio through

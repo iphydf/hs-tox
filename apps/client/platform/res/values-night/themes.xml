@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app draws its own app bar. -->
+    <style name="AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:statusBarColor">?attr/colorSurface</item>
+        <item name="android:navigationBarColor">?attr/colorSurface</item>
+        <!-- Material 3's scheme for hTox's blue, #415F91, where the system
+             has no colours of its own. -->
+        <item name="colorPrimary">#AAC7FF</item>
+        <item name="colorOnPrimary">#0A305F</item>
+        <item name="colorPrimaryInverse">#415F91</item>
+        <item name="colorPrimaryContainer">#274777</item>
+        <item name="colorOnPrimaryContainer">#D6E3FF</item>
+        <item name="colorPrimaryFixed">#D6E3FF</item>
+        <item name="colorPrimaryFixedDim">#AAC7FF</item>
+        <item name="colorOnPrimaryFixed">#001B3E</item>
+        <item name="colorOnPrimaryFixedVariant">#274777</item>
+        <item name="colorSecondary">#BEC6DC</item>
+        <item name="colorOnSecondary">#283141</item>
+        <item name="colorSecondaryContainer">#3E4759</item>
+        <item name="colorOnSecondaryContainer">#DAE2F9</item>
+        <item name="colorSecondaryFixed">#DAE2F9</item>
+        <item name="colorSecondaryFixedDim">#BEC6DC</item>
+        <item name="colorOnSecondaryFixed">#131C2B</item>
+        <item name="colorOnSecondaryFixedVariant">#3E4759</item>
+        <item name="colorTertiary">#DCBCE0</item>
+        <item name="colorOnTertiary">#3F2844</item>
+        <item name="colorTertiaryContainer">#573E5C</item>
+        <item name="colorOnTertiaryContainer">#F9D8FD</item>
+        <item name="colorTertiaryFixed">#F9D8FD</item>
+        <item name="colorTertiaryFixedDim">#DCBCE0</item>
+        <item name="colorOnTertiaryFixed">#28132E</item>
+        <item name="colorOnTertiaryFixedVariant">#573E5C</item>
+        <item name="android:colorBackground">#111318</item>
+        <item name="colorOnBackground">#E2E2E9</item>
+        <item name="colorSurface">#111318</item>
+        <item name="colorOnSurface">#E2E2E9</item>
+        <item name="colorSurfaceVariant">#44474E</item>
+        <item name="colorOnSurfaceVariant">#C4C6D0</item>
+        <item name="colorSurfaceInverse">#E2E2E9</item>
+        <item name="colorOnSurfaceInverse">#2E3036</item>
+        <item name="colorSurfaceBright">#37393E</item>
+        <item name="colorSurfaceDim">#111318</item>
+        <item name="colorSurfaceContainer">#1D2024</item>
+        <item name="colorSurfaceContainerLow">#191C20</item>
+        <item name="colorSurfaceContainerHigh">#282A2F</item>
+        <item name="colorSurfaceContainerLowest">#0C0E13</item>
+        <item name="colorSurfaceContainerHighest">#33353A</item>
+        <item name="colorOutline">#8E9099</item>
+        <item name="colorOutlineVariant">#44474E</item>
+        <item name="colorError">#FFB4AB</item>
+        <item name="colorOnError">#690005</item>
+        <item name="colorErrorContainer">#93000A</item>
+        <item name="colorOnErrorContainer">#FFDAD6</item>
+    </style>
+</resources>

@@ -132,6 +132,8 @@ lists. The home takes the event of a case from the device in session, and the
 - `"refused"`: record a `Refused` event with a reason.
 - `"dropped"`: ignore the event (for example, when the device is not allowed to
   write it).
+- `"kept"`: keep the event in the account graph. Every home keeps every
+  account event that a device may write.
 
 Groups in `home.away` belong to the home Tox instance but are temporarily
 disconnected (as after a restart). Groups in `home.gone` were removed from Tox

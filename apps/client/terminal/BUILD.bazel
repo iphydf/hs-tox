@@ -1,0 +1,27 @@
+load("@rules_haskell//haskell:defs.bzl", "haskell_binary")
+
+haskell_binary(
+    name = "htox",
+    srcs = ["Main.hs"],
+    ghcopts = [
+        "-threaded",
+        "-Wno-missed-extra-shared-lib",
+    ],
+    # hs-tox/c builds static only.
+    linkstatic = True,
+    tags = [
+        "haskell",
+        "no-cross",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//hs-tox",
+        "//hs-tox/apps/client:htox",
+        "//hs-tox/c",
+        "//third_party/haskell:base",
+        "//third_party/haskell:containers",
+        "//third_party/haskell:text",
+        "//third_party/hatter",
+        "//third_party/hatter/terminal:hatter-terminal",
+    ],
+)

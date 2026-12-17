@@ -11,6 +11,7 @@ import qualified Data.Text              as Text
 import           Test.Hspec
 import qualified Tox.Application.Tox    as Tox
 import qualified Tox.Share.Info         as Info
+import qualified Tox.Sync.Account       as Sync
 import qualified Tox.Sync.Event         as Sync
 import qualified Tox.Sync.Fact          as Sync
 import qualified Tox.Sync.Frame         as Frame
@@ -235,6 +236,13 @@ spec = do
         (named, _) = run [FriendNamed tablet "Kitchen tablet"] h
     (Home.devices <$> clientHome named) `shouldBe` Just (Map.fromList [(homeKey, "Laptop (hTox)"), (tabletKey, "Kitchen tablet")])
 
+  it "keeps what each device says it is" $ do
+    let laptop = Sync.Description "hTox" "Laptop" "Debian GNU/Linux 13"
+        tablet' = Sync.Description "hTox" "Kitchen tablet" "Android 14"
+        ((h, _), _) = on False [Describe tablet'] (on True [Describe laptop] paired)
+    (Sync.accountDescriptions . Home.homeState <$> clientHome h)
+      `shouldBe` Just (Map.fromList [(homeKey, laptop), (tabletKey, tablet')])
+
   it "tells each device which of the others are online" $ do
     let ((h, _), _) = paired
         laptop = ContactId (Text.replicate 32 "EE")
@@ -286,6 +294,7 @@ homeOutcome file c = case c ! "away" of
   where
     named cs
       | any refusal (toDevice cs) = "refused"
+      | inAccount = if maybe False (Sync.member eventId . Home.homeStore) (clientHome taken) then "kept" else "dropped"
       | not (null [() | SendMessage {} <- cs] && null [() | SendGroupMessage {} <- cs]) = "sends"
       | or [b == blob | FetchBlob _ b _ _ <- cs] = "fetches"
       | otherwise = "dropped"
@@ -317,6 +326,7 @@ homeOutcome file c = case c ! "away" of
                      ++ concat [[JoinPublic (GroupId g) "", GroupConnected (GroupId g) time] | g <- chats "gone"]) restarted)
     fromDevice = map (SyncReceived device time) . Frame.frames . Sync.encodeMessage
     eventId = Sync.eventIdOf event
+    inAccount = either (const False) ((== Sync.accountGraph (Sync.PublicKey (bytes (keyOf "me")))) . Sync.eventGraph) (Sync.decodeEvent event)
     blob = case Sync.eventContent <$> Sync.decodeEvent event of
       Right (Sync.File _ _ _ _ _ (Sync.Since (Just (Sync.BlobId b)))) -> b
       _                                                               -> ""

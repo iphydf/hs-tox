@@ -228,7 +228,7 @@ askBlob :: BlobId -> [BS.ByteString]
 askBlob = Frame.frames . encodeMessage . WantBlob
 
 hello :: [BS.ByteString]
-hello = Frame.frames (encodeMessage Protocol.homeHello)
+hello = Frame.frames (encodeMessage Protocol.hello)
 
 sessionStarted :: PublicKey -> Home -> Home
 sessionStarted pk h = h { homeSession = Map.insert pk (Session Frame.reassembler False []) (homeSession h) }
@@ -269,7 +269,7 @@ received pk message live h = case message of
   Hello _ features ->
     let on = syncsAccounts features
         again = was sessionOn
-    in ( Taken (packets ([Protocol.homeHello | on && again] ++ [Session.summary (homeStore h) | on] ++ [Facts (factsList live) True | on])) [] [] [] [] []
+    in ( Taken (packets ([Protocol.hello | on && again] ++ [Session.summary (homeStore h) | on] ++ [Facts (factsList live) True | on])) [] [] [] [] []
        , session (\s -> s { sessionOn = on }) h { homeLive = live } )
   _ | not (was sessionOn) -> (Taken [] [] [] [] [] [], h)
   Events events -> taking pk events h
@@ -333,6 +333,8 @@ allowed pk e h
       NewChat {} -> True
       JoinChat {} -> True
       InviteToChat c _ -> c `elem` joinedChats state
+      PushEndpoint device _ _ _ -> device == pk
+      DeviceInfo device _ _ _ -> device == pk
       _ -> False
   | Map.member (eventGraph e) friendChats = case eventContent e of
       Send {}                             -> True

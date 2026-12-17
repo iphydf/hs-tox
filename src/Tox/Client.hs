@@ -16,6 +16,7 @@ import qualified Data.Set            as Set
 import           Data.Text           (Text)
 import           Data.Time           (UTCTime)
 import qualified Tox.Application.Tox as Tox
+import           Tox.Sync.Account    (Description)
 
 import           Tox.Client.Home     (Home)
 import           Tox.Client.Linked   (Linked)
@@ -53,6 +54,9 @@ data Client = Client
     -- ^ Map from SHA-256 to own and friend avatar PNGs.
   , clientAccount      :: AccountSettings
   , clientDevice       :: DeviceSettings
+  , clientDescription  :: Maybe Description
+    -- ^ Self-description of this device, for the other devices of the
+    -- account.
   , clientIds          :: Ids
   , clientLinked       :: Maybe Linked
     -- ^ If this profile is linked to an account on another device. The
@@ -98,6 +102,7 @@ initialClient = Client
   , clientAvatars = Map.empty
   , clientAccount = AccountSettings autoAccepted True
   , clientDevice = DeviceSettings True True True True Nothing HsToxcore
+  , clientDescription = Nothing
   , clientIds = Ids "" 0
   , clientLinked = Nothing
   , clientHome = Nothing

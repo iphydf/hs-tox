@@ -79,6 +79,7 @@ data Args = Args
   , argNodesUrl      :: String
   , argNodes         :: [String]
   , argSnapshots     :: Maybe FilePath
+  , argToxcoreLog    :: LogLevel
   }
 
 args :: Parser Args
@@ -91,6 +92,8 @@ args = Args
         <> help "Bootstrap and TCP relay node, in place of the --nodes-url list. Repeatable."))
   <*> optional (strOption (long "snapshots" <> metavar "DIR"
         <> help "Where to keep each friend's latest picture as a greyscale PGM, every 10 seconds."))
+  <*> option auto (long "toxcore-log" <> value LevelWarn <> showDefault <> metavar "LEVEL"
+        <> help "The least important toxcore messages to print.")
 
 -- | Kilobits per second.
 audioRate, videoRate :: Int
@@ -217,7 +220,7 @@ main = do
   tox <- Tox.new Tox.defaultOptions
     { Tox.optSaveData = saved
     , Tox.optLocalDiscovery = False
-    , Tox.optLogger = \level line -> when (level >= LevelWarn) (logLine "toxcore" level (Text.unpack line))
+    , Tox.optLogger = \level line -> when (level >= argToxcoreLog opts) (logLine "toxcore" level (Text.unpack line))
     } >>= either (fail . show) pure
   -- Override saved nick and status message with CLI flags and start online.
   void . Tox.selfSetName tox . Text.encodeUtf8 $ argNick opts
