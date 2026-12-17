@@ -1,0 +1,56 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//third_party/haskell:qt.bzl", "qt_haskell_binary")
+
+cc_library(
+    name = "grab",
+    srcs = ["grab.cpp"],
+    copts = [
+        "-std=c++17",
+        "-w",
+    ],
+    tags = [
+        "no-cross",
+        "qt",
+    ],
+    deps = [
+        "@rules_qt//:qt_core",
+        "@rules_qt//:qt_gui",
+        "@rules_qt//:qt_qml",
+        "@rules_qt//:qt_quick",
+    ],
+)
+
+# Run it with QT_QPA_PLATFORM=offscreen, QT_QUICK_BACKEND=software and
+# HTOX_SHOTS set to the output directory.
+qt_haskell_binary(
+    name = "shots",
+    srcs = ["Main.hs"],
+    data = ["//hs-tox/apps/client:drawables"],
+    env = {"HTOX_DRAWABLES": "hs-tox/apps/client/platform/res/drawable"},
+    ghcopts = [
+        "-threaded",
+        "-no-hs-main",
+        "-Wno-missed-extra-shared-lib",
+    ],
+    tags = [
+        "haskell",
+        "no-cross",
+        "qt",
+    ],
+    deps = [
+        ":grab",
+        "//hs-tox",
+        "//hs-tox:tox-interface",
+        "//hs-tox/apps/client:htox",
+        "//hs-tox/apps/client:sample",
+        "//third_party/haskell:base",
+        "//third_party/haskell:bytestring",
+        "//third_party/haskell:containers",
+        "//third_party/haskell:directory",
+        "//third_party/haskell:filepath",
+        "//third_party/haskell:text",
+        "//third_party/haskell:time",
+        "//third_party/hatter",
+        "//third_party/hatter/desktop:hatter-desktop",
+    ],
+)

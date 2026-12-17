@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="chat.tox.hstox">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- For location sharing. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- To list the UnifiedPush apps. -->
+    <queries>
+        <intent>
+            <action android:name="org.unifiedpush.android.distributor.REGISTER" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/AppTheme"
+        android:debuggable="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:hasCode="true">
+
+        <activity
+            android:name="me.jappie.hatter.HatterActivity"
+            android:exported="true"
+            android:launchMode="singleTask" />
+        <!-- Icons on home screens and old intents still use this name. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:exported="true"
+            android:targetActivity="me.jappie.hatter.HatterActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Allows other apps to read files opened by the user. -->
+        <provider
+            android:name="me.jappie.hatter.HatterFileProvider"
+            android:authorities="chat.tox.hstox.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/hatter_files" />
+        </provider>
+
+        <!-- Decline and hang-up buttons on the call notification. -->
+        <receiver
+            android:name="me.jappie.hatter.HatterNotifications$Declined"
+            android:exported="false" />
+        <receiver
+            android:name="me.jappie.hatter.HatterNotifications$HungUp"
+            android:exported="false" />
+
+        <!-- Start Tox on boot and after an update if stay-online is enabled. -->
+        <receiver
+            android:name="me.jappie.hatter.HatterService$Boot"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Pushes from a UnifiedPush app, which wake linked profiles. -->
+        <receiver
+            android:name="me.jappie.hatter.HatterPush$Receiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+                <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
+                <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
+                <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
+                <action android:name="org.unifiedpush.android.connector.TEMP_UNAVAILABLE" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name="me.jappie.hatter.HatterPush$RaiseToForeground"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
+            </intent-filter>
+        </service>
+
+        <!-- Runs Tox in the background and keeps microphone and camera access
+             during calls. -->
+        <service
+            android:name="me.jappie.hatter.HatterService"
+            android:description="@string/connection_running"
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging|microphone|camera"
+            android:icon="@drawable/ic_chat_bubble_outline"
+            android:label="@string/connection_channel">
+            <meta-data android:name="channel" android:value="connection" />
+            <meta-data android:name="callIcon" android:resource="@drawable/ic_call" />
+        </service>
+
+    </application>
+
+</manifest>

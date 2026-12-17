@@ -1,0 +1,112 @@
+cabal-version: 3.0
+name:          htox
+synopsis:      A Tox client in Haskell
+version:       0.1.0
+license:       GPL-3.0-only
+build-type:    Simple
+author:        iphy
+maintainer:    iphy
+copyright:     Copyright (c) 2026 The TokTok Team
+homepage:      https://toktok.ltd
+category:      Network
+
+library
+  default-language: Haskell2010
+  hs-source-dirs:   src
+  ghc-options:      -Wall
+  exposed-modules:
+    HTox.App
+    HTox.Emoji
+    HTox.Extension
+    HTox.Links
+    HTox.Model
+    HTox.Notices
+    HTox.Playback
+    HTox.Private
+    HTox.Store
+    HTox.Theme
+    HTox.Version
+    HTox.View
+    HTox.Wake
+    HTox.WebPush
+    HTox.WhileClosed
+  c-sources:        cbits/web_push.c
+  extra-libraries:  crypto
+  build-depends:
+      base               <5
+    , base16-bytestring  >=1
+    , base64-bytestring  >=1.1
+    , bytestring
+    , containers
+    , directory
+    , filepath
+    , hatter
+    , saltine
+    , sqlite-simple
+    , stm
+    , text
+    , time
+    , tox
+    , toxav
+    , toxcore
+    , toxsync
+    , vector
+  if !os(windows)
+    build-depends: unix
+
+test-suite testsuite
+  default-language:   Haskell2010
+  type:               exitcode-stdio-1.0
+  hs-source-dirs:     test, ../../test
+  ghc-options:        -Wall -threaded
+  main-is:            testsuite.hs
+  other-modules:
+    HTox.AppSpec
+    HTox.EmojiSpec
+    HTox.EventStoreSpec
+    HTox.ExtensionSpec
+    HTox.LinksSpec
+    HTox.Taps
+    HTox.ModelSpec
+    HTox.PlaybackSpec
+    HTox.Sample
+    HTox.StoredSpec
+    HTox.StoreSpec
+    HTox.SyncSpec
+    HTox.UserSpec
+    HTox.ViewSpec
+    HTox.WebPushSpec
+    HTox.WhileClosedSpec
+    Tox.Client.Agreement
+    Tox.Client.People
+    Tox.Client.Sample
+    Tox.Client.Toxcore.Laws
+    Tox.Client.Toxcore.Laws.Conferences
+    Tox.Client.Toxcore.Laws.Files
+    Tox.Client.Toxcore.Laws.Friends
+    Tox.Client.Toxcore.Laws.Groups
+    Tox.Client.Toxcore.Laws.Support
+    Tox.Client.Toxcore.World
+  build-depends:
+      base               <5
+    , base16-bytestring
+    , binary
+    , bytestring
+    , containers
+    , cryptohash-sha256
+    , directory
+    , filepath
+    , hatter
+    , hspec
+    , QuickCheck
+    , saltine
+    , sqlite-simple
+    , text
+    , time
+    , tox
+    , toxav
+    , toxcore
+    , toxsync
+    , unix
+    , vector
+    , htox
